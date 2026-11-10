@@ -14,3 +14,9 @@ node server.js        # 然后打开 http://127.0.0.1:8777/
 - `server.js` — 静态服务 + `GET/PUT /api/tools`（写入前自动备份 tools.json.bak）
 
 > 2026-11-09 由会话残留记录重建（原目录丢失）。
+
+## 云端联动
+
+- 仓库：https://github.com/1234-paul/audit-platform （私有）
+- 每次改动由助手自动 commit + push 到 `main`
+- 回滚：`git revert <sha>` 或在 GitHub Commits 页查看任一历史版本
