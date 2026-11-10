@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>工具管理 · Audit Platform</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+:root {
+    --bg:#f4f6fa; --card:#ffffff; --border:#e3e8ef;
+    --text:#1f2937; --text-light:#6b7280;
+    --primary:#1a3c6e; --primary-2:#2d5aa0;
+    --accent:#c41e3a; --green:#0e9f6e; --amber:#c27803;
+    --shadow:0 1px 3px rgba(16,42,67,.08);
+}
+body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+       background:var(--bg); color:var(--text); line-height:1.6; }
+@keyframes fadeIn { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
+.header { background:var(--primary); color:#fff; padding:0 24px; height:56px;
+          display:flex; align-items:center; justify-content:space-between;
+          position:sticky; top:0; z-index:100; box-shadow:0 2px 8px rgba(16,42,67,.2); }
+.header .brand { display:flex; align-items:center; gap:10px; font-size:17px; font-weight:600; }
+.header a { color:#cfe0ff; text-decoration:none; font-size:13px; }
+.header a:hover { color:#fff; }
+.wrap { max-width:1200px; margin:0 auto; padding:18px 24px; }
+.toolbar { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:14px; }
+.toolbar input[type=search] { flex:1; min-width:180px; border:1px solid var(--border); border-radius:8px;
+    padding:8px 12px; font-size:13.5px; outline:none; background:var(--card); }
+.toolbar input[type=search]:focus { border-color:var(--primary-2); }
+.btn { border:1px solid var(--border); background:var(--card); color:var(--text); border-radius:8px;
+    padding:7px 14px; font-size:13px; cursor:pointer; transition:all .15s; }
+.btn:hover { border-color:var(--primary-2); color:var(--primary-2); }
+.btn.primary { background:var(--primary); border-color:var(--primary); color:#fff; }
+.btn.primary:hover { background:var(--primary-2); }
+.btn.danger { color:var(--accent); }
+.btn.danger:hover { border-color:var(--accent); }
+.catbar { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:14px; }
+.chip { padding:5px 12px; border-radius:16px; border:1px solid var(--border); background:var(--card);
+    font-size:12.5px; cursor:pointer; color:var(--text-light); }
+.chip.active { background:var(--primary); border-color:var(--primary); color:#fff; }
+.grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(340px,1fr)); gap:12px; }
+.tool-card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:14px;
+    box-shadow:var(--shadow); animation:fadeIn .25s ease; display:flex; flex-direction:column; gap:8px; }
+.tool-card.off { opacity:.55; }
+.tc-head { display:flex; align-items:center; gap:10px; }
+.tc-icon { font-size:22px; width:38px; height:38px; border-radius:10px; background:#eef2f8;
+    display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+.tc-title { flex:1; min-width:0; }
+.tc-name { font-size:14px; font-weight:600; }
+.tc-cat { font-size:11.5px; color:var(--text-light); }
+.switch { position:relative; width:38px; height:21px; flex-shrink:0; cursor:pointer; }
+.switch input { display:none; }
+.slider { position:absolute; inset:0; background:#cbd5e1; border-radius:12px; transition:.2s; }
+.slider::before { content:""; position:absolute; width:15px; height:15px; border-radius:50%;
+    background:#fff; top:3px; left:3px; transition:.2s; }
+.switch input:checked + .slider { background:var(--green); }
+.switch input:checked + .slider::before { left:20px; }
+.kw { display:flex; gap:5px; flex-wrap:wrap; }
+.kw span { background:#eef2f8; color:var(--primary-2); border-radius:4px; padding:1px 7px; font-size:11.5px; }
+.tc-foot { display:flex; justify-content:flex-end; gap:8px; border-top:1px dashed var(--border); padding-top:8px; }
+.tc-foot .btn { padding:4px 10px; font-size:12px; }
+#status { font-size:12.5px; color:var(--text-light); min-height:20px; }
+#status.ok { color:var(--green); } #status.err { color:var(--accent); }
+/* modal */
+.modal-back { position:fixed; inset:0; background:rgba(15,27,45,.45); display:none;
+    align-items:center; justify-content:center; z-index:200; }
+.modal-back.show { display:flex; }
+.modal { background:var(--card); border-radius:14px; width:min(680px,94vw); max-height:88vh;
+    overflow-y:auto; padding:20px; animation:fadeIn .2s ease; }
+.modal h3 { font-size:16px; color:var(--primary); margin-bottom:14px; }
+.f-row { display:flex; gap:10px; margin-bottom:10px; }
+.f-row label { font-size:12.5px; color:var(--text-light); display:block; margin-bottom:3px; }
+.f-col { flex:1; }
+.modal input[type=text], .modal select, .modal textarea { width:100%; border:1px solid var(--border);
+    border-radius:8px; padding:7px 10px; font-size:13.5px; font-family:inherit; outline:none; }
+.modal input:focus, .modal textarea:focus, .modal select:focus { border-color:var(--primary-2); }
+.modal textarea { min-height:180px; resize:vertical; }
+.modal-foot { display:flex; justify-content:flex-end; gap:10px; margin-top:14px; }
+.hint { font-size:11.5px; color:var(--text-light); }
+</style>
+</head>
+<body>
+<header class="header">
+  <div class="brand">🛠 工具管理 <span style="font-weight:400;opacity:.7;font-size:13px;">Audit Platform · Tool Registry</span></div>
+  <a href="/">← 返回平台</a>
+</header>
+
+<div class="wrap">
+  <div class="toolbar">
+    <input type="search" id="q" placeholder="搜索工具名称 / 关键词…">
+    <button class="btn primary" id="addBtn">＋ 新建工具</button>
+    <button class="btn" id="saveBtn">💾 保存全部修改</button>
+    <button class="btn" id="resetBtn">↺ 重新读取</button>
+  </div>
+  <div class="catbar" id="catbar"></div>
+  <div id="status">未修改</div>
+  <div class="grid" id="grid"></div>
+</div>
+
+<div class="modal-back" id="modalBack">
+  <div class="modal">
+    <h3 id="mTitle">新建工具</h3>
+    <div class="f-row">
+      <div class="f-col" style="max-width:90px;"><label>图标 (emoji)</label><input type="text" id="fIcon"></div>
+      <div class="f-col"><label>工具名称 *</label><input type="text" id="fName"></div>
+      <div class="f-col" style="max-width:150px;"><label>分类</label><select id="fCat"></select></div>
+    </div>
+    <div class="f-row"><div class="f-col"><label>触发关键词（逗号分隔，聊天命中即调用）</label><input type="text" id="fKw"></div></div>
+    <div class="f-row"><div class="f-col"><label>回复内容（Markdown） *</label><textarea id="fReply"></textarea>
+      <span class="hint">演示模式：此处为规则应答文本；接入模型后可改为提示词。</span></div></div>
+    <div class="modal-foot">
+      <button class="btn" id="cancelBtn">取消</button>
+      <button class="btn primary" id="okBtn">确定</button>
+    </div>
+  </div>
+</div>
+
+<script>
+let DB = null, dirty = false, activeCat = "all", editingId = null;
+
+const $ = id => document.getElementById(id);
+function setStatus(msg, cls) { const s = $("status"); s.textContent = msg; s.className = cls || ""; }
+
+async function load() {
+  const r = await fetch("/api/tools"); DB = await r.json();
+  dirty = false; setStatus("已加载：" + DB.tools.length + " 个工具 / " + DB.categories.length + " 个分类");
+  render();
+}
+async function save() {
+  const r = await fetch("/api/tools", { method: "PUT", headers: {"Content-Type":"application/json"}, body: JSON.stringify(DB) });
+  const j = await r.json();
+  if (r.ok && j.ok) { dirty = false; setStatus("✅ 已保存到 tools.json（" + j.count + " 个工具，旧版备份为 tools.json.bak）", "ok"); }
+  else setStatus("❌ 保存失败：" + (j.error || r.status), "err");
+}
+function markDirty() { dirty = true; setStatus("● 有未保存的修改"); }
+
+function catName(id) { const c = DB.categories.find(c => c.id === id); return c ? c.icon + " " + c.name : id; }
+
+function render() {
+  const cb = $("catbar"); const q = $("q").value.trim().toLowerCase();
+  const cnt = {}; DB.tools.forEach(t => cnt[t.category] = (cnt[t.category]||0)+1);
+  cb.innerHTML = [["all","全部",DB.tools.length]].concat(
+      DB.categories.map(c => [c.id, c.icon+" "+c.name, cnt[c.id]||0]))
+    .map(([id,name,n]) => '<button class="chip'+(activeCat===id?" active":"")+'" data-cat="'+id+'">'+name+" ("+n+")</button>").join("");
+  cb.querySelectorAll(".chip").forEach(ch => ch.onclick = () => { activeCat = ch.dataset.cat; render(); });
+
+  const list = DB.tools.filter(t => (activeCat==="all"||t.category===activeCat) &&
+    (!q || t.name.toLowerCase().includes(q) || (t.keywords||[]).some(k => k.toLowerCase().includes(q))));
+  $("grid").innerHTML = list.map(t =>
+    '<div class="tool-card'+(t.enabled?"":" off")+'">'+
+      '<div class="tc-head"><div class="tc-icon">'+(t.icon||"🔧")+'</div>'+
+        '<div class="tc-title"><div class="tc-name">'+esc(t.name)+'</div>'+
+        '<div class="tc-cat">'+catName(t.category)+" · id: "+esc(t.id)+"</div></div>"+
+        '<label class="switch"><input type="checkbox" data-id="'+t.id+'"'+(t.enabled?" checked":"")+'><span class="slider"></span></label>'+
+      '</div>'+
+      '<div class="kw">'+(t.keywords||[]).slice(0,8).map(k=>"<span>"+esc(k)+"</span>").join("")+'</div>'+
+      '<div class="tc-foot"><button class="btn" data-edit="'+t.id+'">编辑</button>'+
+      '<button class="btn danger" data-del="'+t.id+'">删除</button></div>'+
+    "</div>").join("") || '<div class="hint" style="grid-column:1/-1;">无匹配工具</div>';
+
+  $("grid").querySelectorAll("input[type=checkbox]").forEach(sw => sw.onchange = () => {
+    DB.tools.find(t=>t.id===sw.dataset.id).enabled = sw.checked; markDirty(); render();
+  });
+  $("grid").querySelectorAll("[data-edit]").forEach(b => b.onclick = () => openModal(b.dataset.edit));
+  $("grid").querySelectorAll("[data-del]").forEach(b => b.onclick = () => {
+    if (!confirm("删除工具？（保存后生效）")) return;
+    DB.tools = DB.tools.filter(t=>t.id!==b.dataset.del); markDirty(); render();
+  });
+}
+function esc(s){ return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
+
+function openCatSelect(sel) {
+  $("fCat").innerHTML = DB.categories.map(c=>'<option value="'+c.id+'"'+(c.id===sel?" selected":"")+'>'+c.name+"</option>").join("");
+}
+function openModal(id) {
+  editingId = id || null;
+  const t = id ? DB.tools.find(t=>t.id===id) : {name:"",icon:"🔧",category:DB.categories[0].id,keywords:[],reply:""};
+  $("mTitle").textContent = id ? "编辑工具" : "新建工具";
+  $("fName").value = t.name; $("fIcon").value = t.icon||""; $("fKw").value = (t.keywords||[]).join(",");
+  $("fReply").value = t.reply||""; openCatSelect(t.category);
+  $("modalBack").classList.add("show");
+}
+$("okBtn").onclick = () => {
+  const name = $("fName").value.trim(), reply = $("fReply").value;
+  if (!name || !reply.trim()) { setStatus("❌ 名称与回复内容为必填", "err"); return; }
+  const kw = $("fKw").value.split(/[,，]/).map(s=>s.trim()).filter(Boolean);
+  if (editingId) {
+    const t = DB.tools.find(t=>t.id===editingId);
+    Object.assign(t, {name, icon:$("fIcon").value.trim()||"🔧", category:$("fCat").value, keywords:kw, reply});
+  } else {
+    let id = "u" + Date.now().toString(36);
+    DB.tools.push({ id, name, icon:$("fIcon").value.trim()||"🔧", category:$("fCat").value, enabled:true, keywords:kw, reply });
+  }
+  $("modalBack").classList.remove("show"); markDirty(); render();
+};
+$("cancelBtn").onclick = () => $("modalBack").classList.remove("show");
+$("addBtn").onclick = () => openModal(null);
+$("saveBtn").onclick = save;
+$("resetBtn").onclick = () => { if (!dirty || confirm("放弃未保存的修改？")) load(); };
+$("q").oninput = render;
+window.onbeforeunload = e => { if (dirty) e.preventDefault(); };
+load().catch(e => setStatus("❌ 读取失败：" + e.message + "（需通过 http://127.0.0.1:8777/tools.html 访问）", "err"));
+</script>
+</body>
+</html>
