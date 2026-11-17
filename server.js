@@ -9,6 +9,59 @@ function sendJSON(res, code, obj) {
   res.end(JSON.stringify(obj));
 }
 
+// ---- LLM 接入：Anthropic 兼容网关（与 Claude Code 同一通道，密钥只从环境变量读取）----
+const LLM_BASE = process.env.AUDIT_LLM_BASE_URL || 'https://token-plan.cn-beijing.maas.aliyuncs.com/apps/anthropic';
+const LLM_KEY  = process.env.DASHSCOPE_TOKEN_PLAN_KEY || process.env.ANTHROPIC_AUTH_TOKEN || '';
+const LLM_MODELS = { fast: 'qwen3.8-flash', max: 'qwen3.8-max' };
+const SYSTEM_PROMPT = '你是「审计智能平台」的审计智能助手，服务政府/企业审计人员。用用户的语言（默认中文）回答，' +
+  '聚焦大数据审计思路：数据获取与关联比对、疑点筛查模型（Benford、拆单规避招标、重复申报等）、审计程序与法规依据、报告撰写。' +
+  '回答结构清晰，可用 Markdown 列表与表格；不确定时明确说明，不要编造政策条文号。';
+
+async function readBody(req, limit = 1e6) {
+  let body = '';
+  for await (const d of req) { body += d; if (body.length > limit) throw new Error('body too large'); }
+  return body;
+}
+
+async function handleChat(req, res) {
+  if (!LLM_KEY) return sendJSON(res, 500, { error: 'LLM key not configured in environment' });
+  let payload;
+  try { payload = JSON.parse(await readBody(req)); }
+  catch (e) { return sendJSON(res, 400, { error: 'invalid JSON: ' + e.message }); }
+
+  const messages = Array.isArray(payload.messages) ? payload.messages.slice(-20) : [];
+  if (!messages.length) return sendJSON(res, 400, { error: 'messages required' });
+  const model = LLM_MODELS[payload.model] || LLM_MODELS.fast;
+
+  let system = SYSTEM_PROMPT;
+  if (payload.tool && payload.tool.name) {
+    system += '\n\n用户当前调用的 Agent 工具：' + payload.tool.name + '。'
+      + (payload.tool.description ? '说明：' + payload.tool.description + '。' : '')
+      + (payload.tool.reply ? '该工具的既有分析模板如下，请在此基础上结合用户输入展开、不要原样照抄：\n' + String(payload.tool.reply).slice(0, 2000) : '');
+  }
+
+  try {
+    const r = await fetch(LLM_BASE.replace(/\/$/, '') + '/v1/messages', {
+      method: 'POST',
+      headers: { 'x-api-key': LLM_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+      body: JSON.stringify({
+        model,
+        max_tokens: 2000,
+        system,
+        messages: messages.map(m => ({ role: m.role === 'user' ? 'user' : 'assistant', content: String(m.content || '').slice(0, 8000) }))
+      }),
+      signal: AbortSignal.timeout(90000)
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) return sendJSON(res, r.status, { error: (data && data.error && data.error.message) || ('upstream HTTP ' + r.status) });
+    const text = (data.content || []).filter(b => b.type === 'text').map(b => b.text).join('\n') || '（模型未返回文本内容）';
+    return sendJSON(res, 200, { ok: true, model, text, usage: data.usage || null });
+  } catch (e) {
+    const msg = e.name === 'TimeoutError' ? '上游模型超时（90s）' : String(e.message || e);
+    return sendJSON(res, 502, { error: 'LLM upstream failed: ' + msg });
+  }
+}
+
 http.createServer((req, res) => {
   // ---- API: 工具注册表读写 ----
   if (req.url === '/api/tools' && req.method === 'GET') {
@@ -33,6 +86,11 @@ http.createServer((req, res) => {
       } catch (e) { return sendJSON(res, 400, { error: String(e.message) }); }
     });
     return;
+  }
+
+  // ---- API: 大模型对话 ----
+  if (req.url === '/api/chat' && req.method === 'POST') {
+    handleChat(req, res); return;
   }
 
   // ---- 静态文件 ----

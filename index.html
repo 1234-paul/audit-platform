@@ -151,7 +151,7 @@ body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Mi
     <div class="chat-box">
       <div class="chat-titlebar">
         <span><span class="icon">🧠</span> 审计智能助手</span>
-        <span class="right"><span class="icon">⚡</span>Agent 模式 · 本地规则模拟</span>
+        <span class="right"><span class="icon">⚡</span>Agent 模式 · <span id="engineBadge">连接大模型…</span></span>
       </div>
       <div class="chat-messages" id="chatMessages"></div>
       <div class="chat-input-row">
@@ -253,13 +253,59 @@ function pickTool(text) {
   return null;
 }
 
-function botReply(userText, forcedTool) {
-  const tool = forcedTool || pickTool(userText) || null;
-  const typing = addMsg('bot', '<p style="color:var(--text-light);">分析中…</p>');
+let LLM_ONLINE = false;
+
+async function probeLLM() {
+  const badge = document.getElementById('engineBadge');
+  try {
+    const r = await fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messages: [{ role: 'user', content: 'hi' }] }) });
+    if (r.ok) { LLM_ONLINE = true; badge.textContent = '大模型在线'; badge.style.color = 'var(--green)'; }
+    else throw new Error('HTTP ' + r.status);
+  } catch (e) { LLM_ONLINE = false; badge.textContent = '本地规则（大模型未连）'; badge.style.color = 'var(--amber)'; }
+}
+
+function localRuleReply(userText, tool) {
+  const typing = addMsg('bot', '<p style="color:var(--text-light);">本地规则回复（大模型未连上）…</p>');
   setTimeout(() => {
     typing.querySelector('.chat-bubble').innerHTML = md(tool ? tool.reply : FALLBACK_REPLY);
     chatBox.scrollTop = chatBox.scrollHeight;
   }, 420);
+}
+
+async function llmReply(userText, tool) {
+  const history = [];
+  chatBox.querySelectorAll('.chat-msg').forEach(m => {
+    const role = m.classList.contains('user') ? 'user' : 'assistant';
+    const txt = m.querySelector('.chat-bubble').innerText.trim();
+    if (txt && !txt.startsWith('分析中')) history.push({ role, content: txt });
+  });
+  const msgs = history.slice(-11);
+  if (!msgs.length || msgs[msgs.length-1].content !== userText) msgs.push({ role: 'user', content: userText });
+
+  const div = addMsg('bot', '<p style="color:var(--text-light);">🧠 大模型思考中…</p>');
+  const bubble = div.querySelector('.chat-bubble');
+  try {
+    const r = await fetch('/api/chat', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messages: msgs, tool: tool ? { name: tool.name, description: tool.description || '', reply: tool.reply || '' } : null })
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok || !data.ok) throw new Error(data.error || ('HTTP ' + r.status));
+    bubble.innerHTML = md(data.text) +
+      '<p style="font-size:11px;color:var(--text-light);margin-top:6px;">🤖 ' + esc(data.model) + '</p>';
+  } catch (e) {
+    LLM_ONLINE = false;
+    bubble.innerHTML = md((tool && tool.reply ? tool.reply : FALLBACK_REPLY) +
+      '\n\n> ⚠️ 大模型调用失败（' + esc(String(e.message || e)) + '），已回退到本地工具模板。');
+    document.getElementById('engineBadge').textContent = '本地规则（大模型未连）';
+  }
+  chatBox.scrollTop = chatBox.scrollHeight;
+}
+
+function botReply(userText, forcedTool) {
+  const tool = forcedTool || pickTool(userText) || null;
+  if (LLM_ONLINE) llmReply(userText, tool); else localRuleReply(userText, tool);
 }
 
 function send(){
@@ -308,8 +354,9 @@ function tickClock(){
 
 renderLeads(); renderRecent(); tickClock(); setInterval(tickClock, 1000);
 loadRegistry().then(() => {
+  probeLLM();
   const welcome = '### 🧰 审计智能助手\n\n工具库共 **' + REGISTRY.tools.length + '** 个工具（' +
-    REGISTRY.categories.length + ' 类），当前启用 **' + enabledTools().length + '** 个。\n\n- 左侧点击工具名直接调用\n- 输入场景关键词自动匹配\n- [管理工具库 →](/tools.html) 可启用/停用、编辑或新增工具\n\n试试：**围标分析** ｜ **发票连号** ｜ **补贴冒领比对** ｜ **生成审计日报**';
+    REGISTRY.categories.length + ' 类），当前启用 **' + enabledTools().length + '** 个。已接入大模型（qwen3.8-flash），可自由提问审计业务问题。\n\n- 左侧点击工具名带工具上下文调用\n- 输入场景关键词自动匹配\n- [管理工具库 →](/tools.html) 可启用/停用、编辑或新增工具\n\n试试：**围标分析** ｜ **发票连号** ｜ **补贴冒领比对** ｜ **生成审计日报**';
   addMsg('bot', welcome);
 });
 </script>
