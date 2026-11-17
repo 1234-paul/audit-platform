@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>审计智能平台 · Agent 工作台</title>
+<title>审计智能平台 · Audit Platform</title>
 <link rel="stylesheet" href="/assets/shell.css">
 </head>
 <body>
@@ -14,26 +14,47 @@
     <a href="/agent.html?id=general">通用助手</a>
     <a href="/tools.html">工具库管理</a>
   </nav>
-  <div class="hdr-right"><span id="clock"></span><div class="avatar">审计</div></div>
+  <div class="userbox"><span id="clock"></span><div class="avatar">审计</div></div>
 </header>
 
-<div class="wrap">
-  <div class="stat-grid">
-    <div class="stat"><div class="num">1,284</div><div class="lbl">本期筛查疑点</div><div class="trend up">▲ 12.3% 较上月</div></div>
-    <div class="stat"><div class="num">326</div><div class="lbl">已核实问题</div><div class="trend up">▲ 8.1% 较上月</div></div>
-    <div class="stat"><div class="num">¥ 4.7亿</div><div class="lbl">涉及金额</div><div class="trend down">▼ 3.4% 较上月</div></div>
-    <div class="stat"><div class="num">57</div><div class="lbl">在审项目</div><div class="trend up">▲ 5 新增</div></div>
-  </div>
-
-  <div class="toolbar">
-    <div class="search"><span class="icon">🔍</span>
-      <input id="q" placeholder="搜索 Agent / 关键词，如：围标、发票、本福特定律…">
+<div class="layout">
+  <aside class="sidebar">
+    <div class="panel">
+      <h3><span class="icon">📊</span>平台概览</h3>
+      <div class="stat-grid" style="grid-template-columns:1fr;">
+        <div class="stat"><div class="num" id="totalTools">0</div><div class="lbl">可用 Agent</div></div>
+        <div class="stat"><div class="num" id="totalCats">0</div><div class="lbl">功能分类</div></div>
+      </div>
     </div>
-    <div class="chipbar" id="chips"></div>
-  </div>
+    <div class="panel">
+      <h3><span class="icon">🗂</span>功能分类</h3>
+      <div class="nav-list" id="catNav"></div>
+    </div>
+    <div class="panel">
+      <h3><span class="icon">💡</span>使用提示</h3>
+      <div style="font-size:12.5px;color:var(--text-light);line-height:1.6;">
+        点击任意 Agent 卡片进入独立工作台，每个 Agent 都有专属的聊天会话和文件上传入口。
+      </div>
+    </div>
+  </aside>
 
-  <div id="grid"><div class="empty">Agent 列表加载中…（需通过 http://127.0.0.1:8777/ 访问）</div></div>
-  <div class="foot-note" id="foot"></div>
+  <main class="main">
+    <div class="stat-grid">
+      <div class="stat"><div class="num">1,284</div><div class="lbl">本期筛查疑点</div><div class="trend up">▲ 12.3% 较上月</div></div>
+      <div class="stat"><div class="num">326</div><div class="lbl">已核实问题</div><div class="trend up">▲ 8.1% 较上月</div></div>
+      <div class="stat"><div class="num">¥ 4.7亿</div><div class="lbl">涉及金额</div><div class="trend down">▼ 3.4% 较上月</div></div>
+      <div class="stat"><div class="num">57</div><div class="lbl">在审项目</div><div class="trend up">▲ 5 新增</div></div>
+    </div>
+
+    <div class="search-bar">
+      <div class="search-box"><span class="icon">🔍</span>
+        <input id="q" placeholder="搜索 Agent 或关键词，如：围标、发票、本福特定律…">
+      </div>
+    </div>
+
+    <div id="grid"><div class="empty">Agent 列表加载中…</div></div>
+    <div class="foot-note" id="foot"></div>
+  </main>
 </div>
 
 <script>
@@ -46,41 +67,42 @@ async function boot() {
     const r = await fetch('/api/tools'); if (!r.ok) throw new Error(r.status);
     REG = await r.json();
   } catch(e) {
-    document.getElementById('grid').innerHTML =
-      '<div class="empty">工具注册表加载失败：' + e.message + '<br>请通过 <b>http://127.0.0.1:8777/</b> 访问（node server.js）。</div>';
+    document.getElementById('grid').innerHTML = '<div class="empty">工具注册表加载失败：' + e.message + '<br>请通过 <b>http://127.0.0.1:8777/</b> 访问。</div>';
     return;
   }
-  renderChips(); render();
+  renderCatNav(); render();
 }
 
 function needsFile(t) {
   const kw = ["导入","解析","OCR","查验","账套","流水","发票","比对","核对","上传","扫描"];
   if (t.needsFile === true) return true;
-  const s = (t.name + (t.keywords||[]).join(""));
-  return kw.some(k => s.includes(k));
+  return kw.some(k => (t.name + (t.keywords||[]).join("")).includes(k));
 }
 
-function renderChips() {
-  const el = document.getElementById('chips');
+function renderCatNav() {
+  const el = document.getElementById('catNav');
   const on = REG.tools.filter(t=>t.enabled).length;
-  el.innerHTML = '<button class="chip active" data-cat="all">全部 (' + on + ')</button>' +
-    REG.categories.map(c => '<button class="chip" data-cat="' + c.id + '">' + (c.icon||'📁') + ' ' + c.name + '</button>').join('');
+  document.getElementById('totalTools').textContent = on;
+  document.getElementById('totalCats').textContent = REG.categories.length;
+  el.innerHTML = '<a href="#" data-cat="all" class="active">📋 全部 Agent</a>' +
+    REG.categories.map(c => '<a href="#" data-cat="' + c.id + '">' + (c.icon||'📁') + ' ' + c.name + '</a>').join('');
   el.addEventListener('click', e => {
-    const b = e.target.closest('.chip'); if (!b) return;
-    activeCat = b.dataset.cat;
-    el.querySelectorAll('.chip').forEach(x=>x.classList.toggle('active', x===b));
+    const a = e.target.closest('a'); if (!a) return;
+    e.preventDefault();
+    activeCat = a.dataset.cat;
+    el.querySelectorAll('a').forEach(x=>x.classList.toggle('active', x===a));
     render();
   });
 }
 
 function card(t, catName) {
   const nf = needsFile(t);
-  return '<a class="agent" style="--cat:' + (CAT_COLOR[t.category]||'var(--primary-2)') + '" href="/agent.html?id=' + encodeURIComponent(t.id) + '">' +
-    '<div class="a-top"><span class="icon">' + (t.icon||'🔧') + '</span><span class="a-name">' + esc(t.name) + '</span></div>' +
-    '<div class="a-desc">' + esc(t.description || (catName||'') + ' · ' + (t.keywords||[]).slice(0,4).join('、')) + '</div>' +
-    '<div class="a-foot">' +
+  return '<a class="agent-card" style="--cat:' + (CAT_COLOR[t.category]||'var(--primary-2)') + '" href="/agent.html?id=' + encodeURIComponent(t.id) + '">' +
+    '<div class="card-top"><span class="icon">' + (t.icon||'🔧') + '</span><span class="card-name">' + esc(t.name) + '</span></div>' +
+    '<div class="card-desc">' + esc(t.description || (catName||'') + ' · ' + (t.keywords||[]).slice(0,4).join('、')) + '</div>' +
+    '<div class="card-foot">' +
       '<span class="tag ' + (nf?'file':'chat') + '">' + (nf ? '📎 可上传文件' : '💬 对话式') + '</span>' +
-      '<span class="enter">进入 →</span>' +
+      '<span class="enter-btn">进入 →</span>' +
     '</div></a>';
 }
 function esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
@@ -100,13 +122,13 @@ function render() {
       const ts = tools.filter(t => t.category === c.id);
       if (!ts.length) continue;
       html += '<section class="cat-sec"><div class="cat-head"><span class="icon">' + (c.icon||'📁') + '</span><h2>' + esc(c.name) + '</h2>' +
-        '<span class="n">' + ts.length + ' 个</span><div class="bar"></div></div><div class="agent-grid">' +
+        '<span class="count">' + ts.length + ' 个</span><div class="bar"></div></div><div class="agent-grid">' +
         ts.map(t=>card(t,c.name)).join('') + '</div></section>';
     }
   } else {
     const c = REG.categories.find(x=>x.id===activeCat) || {name:activeCat};
     html = '<section class="cat-sec"><div class="cat-head"><span class="icon">' + (c.icon||'📁') + '</span><h2>' + esc(c.name) + '</h2>' +
-      '<span class="n">' + tools.length + ' 个</span><div class="bar"></div></div><div class="agent-grid">' +
+      '<span class="count">' + tools.length + ' 个</span><div class="bar"></div></div><div class="agent-grid">' +
       tools.map(t=>card(t,c.name)).join('') + '</div></section>';
   }
   g.innerHTML = html;
