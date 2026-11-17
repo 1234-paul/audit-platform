@@ -5,47 +5,221 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Agent 工作台 · 审计智能平台</title>
 <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
-<link rel="stylesheet" href="/assets/shell.css">
-<link rel="stylesheet" href="/assets/wb.css">
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+:root {
+    --bg:#f4f6fa; --card:#ffffff; --border:#e3e8ef;
+    --text:#1f2937; --text-light:#6b7280;
+    --primary:#1a3c6e; --primary-2:#2d5aa0;
+    --accent:#c41e3a; --green:#0e9f6e; --amber:#c27803;
+    --shadow:0 1px 3px rgba(16,42,67,.08);
+}
+body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+       background:var(--bg); color:var(--text); line-height:1.6; }
+@keyframes fadeIn { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
+.icon { font-style:normal; line-height:1; flex-shrink:0; display:inline-flex; align-items:center; justify-content:center; }
+
+/* Header */
+.header { background:var(--primary); color:#fff; padding:0 24px; height:56px;
+          display:flex; align-items:center; justify-content:space-between;
+          position:sticky; top:0; z-index:100; box-shadow:0 2px 8px rgba(16,42,67,.2); }
+.header .brand { display:flex; align-items:center; gap:10px; font-size:17px; font-weight:600;
+          color:#fff; text-decoration:none; }
+.header .brand .icon { font-size:22px; }
+.header .userbox { display:flex; align-items:center; gap:14px; font-size:13px; }
+.header .userbox .avatar { width:30px; height:30px; border-radius:50%; background:var(--accent);
+          display:flex; align-items:center; justify-content:center; font-size:13px; font-weight:600; }
+
+/* Layout */
+.layout { display:flex; gap:18px; padding:18px 24px; max-width:1440px; margin:0 auto; }
+.sidebar { width:230px; flex-shrink:0; }
+.main { flex:1; min-width:0; }
+@media (max-width:960px){ .layout{flex-direction:column;} .sidebar{width:100%;} }
+
+/* Cards */
+.panel { background:var(--card); border:1px solid var(--border); border-radius:12px;
+         box-shadow:var(--shadow); padding:16px; margin-bottom:16px; animation:fadeIn .3s ease; }
+.panel h3 { font-size:14px; color:var(--primary); margin-bottom:10px; display:flex; align-items:center; gap:6px; }
+.panel h3 .icon { font-size:15px; }
+
+/* Agent tool buttons */
+.agent-tools { display:flex; flex-direction:column; gap:7px; }
+.agent-tool-btn { display:flex; align-items:center; gap:7px; width:100%; text-align:left;
+    padding:8px 10px; background:var(--card); border:1px solid var(--border); border-radius:8px;
+    color:var(--text); font-size:13px; cursor:pointer; transition:all .15s ease; text-decoration:none; }
+.agent-tool-btn:hover { border-color:var(--accent); color:var(--accent); background:#fef7f8; }
+.agent-tool-btn.current { border-color:var(--accent); color:var(--accent); background:#fef7f8; font-weight:600; }
+.agent-tool-btn .icon { font-size:14px; }
+
+/* Nav list */
+.nav-list a { display:flex; align-items:center; gap:8px; padding:7px 10px; border-radius:8px;
+    color:var(--text); text-decoration:none; font-size:13px; }
+.nav-list a:hover { background:#eef2f8; color:var(--primary-2); }
+.nav-list a .icon { font-size:14px; width:18px; }
+
+/* Agent head */
+.agent-head { display:flex; align-items:center; gap:14px; }
+.agent-head .big-icon { width:52px; height:52px; border-radius:12px; background:#eef2f8;
+    display:flex; align-items:center; justify-content:center; font-size:26px; flex-shrink:0; }
+.agent-head h1 { font-size:18px; color:var(--primary); }
+.agent-head .sub { font-size:12.5px; color:var(--text-light); margin-top:2px; }
+.agent-head .right { margin-left:auto; display:flex; align-items:center; gap:10px; font-size:12px; color:var(--text-light); }
+.back-link { display:inline-flex; align-items:center; gap:5px; font-size:12.5px; color:var(--primary-2);
+    text-decoration:none; padding:5px 10px; border:1px solid var(--border); border-radius:8px; background:var(--card); }
+.back-link:hover { border-color:var(--primary-2); }
+
+/* Info kv */
+.info-kv { font-size:12.5px; }
+.info-kv > div { display:flex; gap:8px; margin-bottom:8px; }
+.info-kv .k { color:var(--text-light); flex-shrink:0; width:44px; }
+.sub-note { font-size:12px; color:var(--text-light); }
+
+/* Sib list */
+.sib-list { display:flex; flex-direction:column; gap:6px; }
+.sib-list a { display:flex; align-items:center; gap:7px; padding:7px 10px; border-radius:8px;
+    border:1px solid var(--border); color:var(--text); text-decoration:none; font-size:12.5px; }
+.sib-list a:hover { border-color:var(--accent); color:var(--accent); }
+
+/* Quick prompts */
+.quick { display:flex; flex-wrap:wrap; gap:6px; padding:8px 12px 0; }
+.quick:empty { display:none; }
+.quick button { border:1px solid var(--border); background:var(--card); color:var(--text-light);
+    border-radius:14px; padding:3px 12px; font-size:12px; cursor:pointer; }
+.quick button:hover { border-color:var(--primary-2); color:var(--primary-2); }
+
+/* Upload zone */
+.dropzone { margin:10px 12px 0; border:1.5px dashed var(--border); border-radius:10px;
+    padding:12px; text-align:center; font-size:12.5px; color:var(--text-light); cursor:pointer;
+    display:flex; align-items:center; justify-content:center; gap:8px; transition:all .15s ease; }
+.dropzone:hover, .dropzone.over { border-color:var(--primary-2); color:var(--primary-2); background:#f5f8fd; }
+.dropzone.ok { border-color:var(--green); color:var(--green); }
+.dropzone.err { border-color:var(--accent); color:var(--accent); }
+.pend { display:flex; flex-wrap:wrap; gap:6px; padding:0 12px; }
+.pend:empty { display:none; }
+.pend .fp { margin-top:8px; display:inline-flex; align-items:center; gap:6px; background:#eef2f8;
+    border:1px solid var(--border); border-radius:8px; padding:4px 8px; font-size:12px; }
+.pend .fp .sz { color:var(--text-light); font-size:11px; }
+.pend .fp button { border:none; background:none; color:var(--text-light); cursor:pointer; font-size:12px; }
+.pend .fp button:hover { color:var(--accent); }
+.up-item { display:flex; align-items:center; gap:7px; padding:6px 0; border-bottom:1px solid #eef1f6; font-size:12.5px; }
+.up-item:last-child { border-bottom:none; }
+.up-item .nm { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.up-item .st { font-size:11px; color:var(--green); flex-shrink:0; }
+.up-item .st.hold { color:var(--amber); }
+
+/* Attach button */
+.attach-btn { border:1px solid var(--border); background:var(--card); border-radius:8px;
+    width:44px; font-size:16px; cursor:pointer; color:var(--text-light); }
+.attach-btn:hover { border-color:var(--primary-2); color:var(--primary-2); }
+.attach-btn:disabled { opacity:.5; cursor:default; }
+.file-att { display:inline-flex; align-items:center; gap:5px; background:rgba(255,255,255,.18);
+    border-radius:8px; padding:2px 8px; font-size:12px; margin:0 4px 4px 0; }
+.chat-msg.bot .file-att { background:#e8edf5; }
+
+/* Chat */
+.chat-box { border:1px solid var(--border); border-radius:12px; overflow:hidden; background:var(--card); }
+.chat-messages { height:560px; overflow-y:auto; padding:14px; }
+.chat-msg { margin-bottom:12px; display:flex; gap:8px; animation:fadeIn 0.3s ease; }
+.chat-msg.user { flex-direction:row-reverse; }
+.chat-msg .chat-avatar { width:30px; height:30px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:13px; flex-shrink:0; }
+.chat-msg.user .chat-avatar { background:var(--primary-2); color:#fff; }
+.chat-msg.bot .chat-avatar { background:var(--accent); color:#fff; }
+.chat-bubble { max-width:78%; background:#f1f4f9; border:1px solid var(--border); border-radius:10px; padding:9px 12px; font-size:14px; }
+.chat-msg.user .chat-bubble { background:var(--primary); color:#fff; border-color:var(--primary); }
+.chat-bubble h4,.chat-bubble h5 { margin:8px 0 4px; font-size:13px; color:var(--primary); }
+.chat-bubble ul,.chat-bubble ol { margin:4px 0 8px 18px; }
+.chat-bubble li { margin-bottom:3px; }
+.chat-bubble p { margin-bottom:6px; } .chat-bubble p:last-child { margin-bottom:0; }
+.chat-bubble code { background:#e8edf5; padding:1px 5px; border-radius:4px; font-size:12.5px; }
+.chat-bubble pre { background:#0f1b2d; color:#dbe7ff; padding:10px 12px; border-radius:8px; overflow-x:auto; margin:8px 0; }
+.chat-bubble pre code { background:none; color:inherit; padding:0; }
+.chat-bubble table { border-collapse:collapse; margin:8px 0; font-size:12.5px; width:100%; }
+.chat-bubble th,.chat-bubble td { border:1px solid var(--border); padding:4px 8px; text-align:left; }
+.chat-bubble th { background:#eef2f8; }
+.chat-msg.user .chat-bubble h4,.chat-msg.user .chat-bubble h5,.chat-msg.user .chat-bubble code { color:#fff; background:rgba(255,255,255,.15); }
+.chat-input-row { display:flex; gap:8px; padding:10px 12px; border-top:1px solid var(--border); background:#fafbfd; }
+.chat-input-row textarea { flex:1; resize:none; border:1px solid var(--border); border-radius:8px; padding:8px 10px;
+    font-size:13.5px; font-family:inherit; height:44px; outline:none; }
+.chat-input-row textarea:focus { border-color:var(--primary-2); }
+.send-btn { background:var(--primary); color:#fff; border:none; border-radius:8px; padding:0 18px;
+    font-size:13.5px; cursor:pointer; display:flex; align-items:center; gap:6px; }
+.send-btn:hover { background:var(--primary-2); }
+.send-btn:disabled { opacity:.5; cursor:default; }
+.chat-titlebar { display:flex; align-items:center; justify-content:space-between; padding:10px 14px;
+    border-bottom:1px solid var(--border); background:#fafbfd; font-size:13.5px; font-weight:600; color:var(--primary); }
+.chat-titlebar .icon { font-size:15px; }
+.chat-titlebar .right { display:flex; align-items:center; gap:8px; font-weight:400; font-size:12px; color:var(--text-light); }
+</style>
 </head>
+
 <body>
 <header class="header">
-  <a class="brand" href="/"><span class="icon">🛡</span>审计智能平台 <small>Audit Platform</small></a>
-  <nav class="tabs">
-    <a href="/">Agent 总览</a>
-    <a href="/agent.html?id=general">通用助手</a>
-    <a href="/tools.html">工具库管理</a>
-  </nav>
-  <div class="hdr-right"><span id="clock"></span><div class="avatar">审计</div></div>
+  <a class="brand" href="/"><span class="icon">🛡</span>审计智能平台 <span style="font-weight:400;opacity:.7;font-size:13px;">Audit Platform</span></a>
+  <div class="userbox">
+    <span id="clock" style="opacity:.8;"></span>
+    <div class="avatar">审计</div>
+  </div>
 </header>
 
-<div class="wb">
-  <div class="wb-head" id="wbHead"><span class="icon big">⏳</span><h1>加载中…</h1></div>
-  <div class="wb-body">
-    <div class="wb-chat">
-      <div class="msgs" id="msgs"></div>
-      <div class="quick" id="quick"></div>
-      <div class="inp-wrap">
-        <div class="dropzone" id="dz"><span class="icon">📎</span><span id="dzTxt">把数据文件拖到这里，或点击选择上传（支持 csv / txt / xlsx / 图片，≤8MB）</span></div>
-        <div class="pend" id="pend"></div>
-        <div class="chat-input-row">
-          <input type="file" id="filePick" multiple hidden>
-          <button class="attach-btn" id="attachBtn" title="上传文件">📎</button>
-          <textarea id="inp" placeholder="输入问题或直接下达指令…（Enter 发送，Shift+Enter 换行）"></textarea>
-          <button class="send-btn" id="sendBtn"><span class="icon">➤</span>发送</button>
+<div class="layout">
+  <aside class="sidebar">
+    <div class="panel">
+      <h3><span class="icon">🤖</span>审计 Agent 工具</h3>
+      <div class="agent-tools" id="agentTools"><button class="agent-tool-btn" disabled>工具加载中…</button></div>
+      <a href="/" style="display:inline-flex;align-items:center;gap:5px;margin-top:10px;font-size:12px;color:var(--primary-2);text-decoration:none;"><span class="icon">🏠</span>回主界面</a>
+    </div>
+    <div class="panel">
+      <h3><span class="icon">⚡</span>快捷指令</h3>
+      <div class="nav-list" id="quickPrompts">
+        <a href="#" data-prompt="帮我筛查本期预算执行数据中的疑点"><span class="icon">🔍</span>预算疑点筛查</a>
+        <a href="#" data-prompt="用本福特定律检测报销金额分布"><span class="icon">ƒ</span>金额分布检测</a>
+        <a href="#" data-prompt="生成一份大数据审计日报"><span class="icon">📰</span>生成审计日报</a>
+        <a href="#" data-prompt="梳理被审计单位关联图谱"><span class="icon">🌳</span>关联图谱梳理</a>
+      </div>
+    </div>
+    <div class="panel">
+      <h3><span class="icon">🧾</span>本 Agent 说明</h3>
+      <div class="info-kv" id="info"><div class="sub-note">加载中…</div></div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="panel">
+      <div class="agent-head" id="agentHead">
+        <div class="big-icon">⏳</div>
+        <div><h1>加载中…</h1><div class="sub">正在读取 Agent 信息</div></div>
+        <div class="right">
+          <span class="icon">⚡</span><span id="engineBadge">探测大模型…</span>
+          <a class="back-link" href="/"><span class="icon">←</span>返回主界面</a>
         </div>
       </div>
     </div>
-    <aside class="wb-aside">
-      <div class="panel"><h3><span class="icon">🧾</span>本 Agent 说明</h3><div class="info-kv" id="info"></div></div>
-      <div class="panel"><h3><span class="icon">📤</span>本会话上传</h3><div id="upList" class="sub">暂无上传文件</div></div>
-      <div class="panel"><h3><span class="icon">🗂</span>同类 Agent</h3><div class="sib-list" id="sibs"></div></div>
-    </aside>
-  </div>
+
+    <div class="chat-box">
+      <div class="chat-titlebar">
+        <span id="chatTitle"><span class="icon">🧠</span> Agent 工作台</span>
+        <span class="right"><span class="icon">⚡</span>Agent 独立会话 · 切换互不干扰</span>
+      </div>
+      <div class="chat-messages" id="msgs"></div>
+      <div class="quick" id="quick"></div>
+      <div class="dropzone" id="dz"><span class="icon">📎</span><span id="dzTxt">把数据文件拖到这里，或点击选择上传（支持 csv / txt / xlsx / 图片，≤8MB）</span></div>
+      <div class="pend" id="pend"></div>
+      <div class="chat-input-row">
+        <input type="file" id="filePick" multiple hidden>
+        <button class="attach-btn" id="attachBtn" title="上传文件">📎</button>
+        <textarea id="inp" placeholder="输入问题或直接下达指令…（Enter 发送，Shift+Enter 换行）"></textarea>
+        <button class="send-btn" id="sendBtn"><span class="icon">➤</span>发送</button>
+      </div>
+    </div>
+
+    <div class="panel" style="margin-top:16px;">
+      <h3><span class="icon">📤</span>本会话上传</h3>
+      <div id="upList" class="sub-note">暂无上传文件</div>
+    </div>
+  </main>
 </div>
 
 <script>
-const CAT_COLOR = { collect:"#2d5aa0", screen:"#c41e3a", model:"#6d28d9", qualify:"#c27803", report:"#0e9f6e", assist:"#0f766e" };
 const $ = id => document.getElementById(id);
 const esc = s => String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 const TOOL_ID = new URLSearchParams(location.search).get('id') || 'general';
@@ -64,40 +238,51 @@ function md(text) {
   return '<p>' + esc(text).replace(/\n/g,'<br>') + '</p>';
 }
 
+/* ---------- 侧边栏 Agent 列表（与主界面一致） ---------- */
+function renderTools() {
+  const el = $('agentTools');
+  const tools = REG.tools.filter(t => t.enabled);
+  if (!tools.length) { el.innerHTML = '<a class="agent-tool-btn" href="/">暂无启用工具 · 去主界面</a>'; return; }
+  el.innerHTML = '<a class="agent-tool-btn' + (TOOL_ID==='general'?' current':'') + '" href="/agent.html?id=general"><span class="icon">🧠</span>通用审计助手</a>' +
+    tools.map(t => '<a class="agent-tool-btn' + (t.id===TOOL_ID?' current':'') + '" href="/agent.html?id=' +
+      encodeURIComponent(t.id) + '" title="' + esc(t.description || t.name) + '"><span class="icon">' +
+      (t.icon || '🔧') + '</span>' + esc(t.name) + '</a>').join('');
+}
+
 async function boot() {
   try { const r = await fetch('/api/tools'); if (r.ok) REG = await r.json(); } catch(e){}
   TOOL = TOOL_ID === 'general' ? GENERAL : (REG.tools.find(t => t.id === TOOL_ID) || null);
   if (!TOOL) {
-    $('wbHead').innerHTML = '<span class="icon big">❓</span><h1>未找到 Agent「' + esc(TOOL_ID) + '」</h1>' +
-      '<a class="enter" style="--cat:var(--primary-2)" href="/">← 回总览</a>';
+    $('agentHead').innerHTML = '<div class="big-icon">❓</div><div><h1>未找到 Agent「' + esc(TOOL_ID) +
+      '」</h1><div class="sub">请从主界面重新选择</div></div>' +
+      '<div class="right"><a class="back-link" href="/"><span class="icon">←</span>返回主界面</a></div>';
     TOOL = GENERAL;
   }
   document.title = TOOL.name + ' · 审计智能平台';
+  renderTools();
+
   const cat = REG.categories.find(c => c.id === TOOL.category);
-  const color = CAT_COLOR[TOOL.category] || 'var(--primary-2)';
-  $('wbHead').style.setProperty('--cat', color);
-  $('wbHead').innerHTML =
-    '<span class="icon big">' + (TOOL.icon||'🔧') + '</span>' +
+  $('agentHead').innerHTML =
+    '<div class="big-icon">' + (TOOL.icon||'🔧') + '</div>' +
     '<div><h1>' + esc(TOOL.name) + '</h1><div class="sub">' + esc(cat ? cat.name + ' 分类' : '综合辅助') +
-    ' · ' + (needsFile(TOOL) ? '📎 支持数据文件上传' : '💬 对话式') + '</div></div>' +
+    ' · ' + (needsFile(TOOL) ? '📎 支持数据文件上传' : '💬 对话式问答') + '</div></div>' +
     '<div class="right"><span class="icon">⚡</span><span id="engineBadge">探测大模型…</span>' +
-    '<a class="enter" style="--cat:' + color + '" href="/">← 全部 Agent</a></div>';
+    '<a class="back-link" href="/"><span class="icon">←</span>返回主界面</a></div>';
+
+  $('chatTitle').innerHTML = '<span class="icon">' + (TOOL.icon||'🔧') + '</span> ' + esc(TOOL.name);
   $('info').innerHTML =
     '<div><span class="k">说明</span><span>' + esc(TOOL.description || '调用本 Agent 的分析模板与大模型能力，处理该场景任务。') + '</span></div>' +
     ((TOOL.keywords||[]).length ? '<div><span class="k">关键词</span><span>' + TOOL.keywords.map(esc).join('、') + '</span></div>' : '') +
     '<div><span class="k">会话</span><span>本页面独立会话，切换 Agent 互不干扰</span></div>';
-  const sibs = REG.tools.filter(t => t.enabled && t.category === TOOL.category && t.id !== TOOL.id).slice(0, 8);
-  $('sibs').innerHTML = sibs.length
-    ? sibs.map(t => '<a class="sib" href="/agent.html?id=' + encodeURIComponent(t.id) + '"><span class="icon">' + (t.icon||'🔧') + '</span>' + esc(t.name) + '</a>').join('')
-    : '<div class="sub">同类暂无其他 Agent</div>';
+
   const qs = (needsFile(TOOL) ? ['我已上传数据文件，开始分析'] : []).concat(
     (TOOL.keywords||[]).slice(0,3).map(k => '用「' + k + '」场景帮我分析'));
   $('quick').innerHTML = qs.map(q => '<button>' + esc(q) + '</button>').join('');
-  $('quick').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { $('inp').value = b.textContent; send(); } });
+
   addMsg('bot', '### ' + (TOOL.icon||'🔧') + ' ' + esc(TOOL.name) + '\n\n' +
     (TOOL.description || '独立工作台已就绪。') +
-    (needsFile(TOOL) ? '\n\n> 📎 **本 Agent 支持上传数据文件**：把 CSV/TXT 拖进输入区，或点 📎 选择文件；上传后其内容会进入分析上下文。' : '') +
-    '\n\n直接输入指令，或点上方快捷指令开始。');
+    (needsFile(TOOL) ? '\n\n> 📎 **本 Agent 支持上传数据文件**：把 CSV/TXT 拖进上传区，或点 📎 选择文件；上传后其内容会进入分析上下文。' : '') +
+    '\n\n直接输入指令开始，或使用上方快捷指令。');
   probeLLM();
 }
 
@@ -106,9 +291,9 @@ const msgs = $('msgs');
 function addMsg(role, content, atts) {
   const div = document.createElement('div');
   div.className = 'chat-msg ' + role;
-  const attHtml = (atts||[]).map(a => '<span class="file-att">📄 ' + esc(a.name) + ' <span style="opacity:.7">' + a.kind + '</span></span>').join('');
+  const attHtml = (atts||[]).map(a => '<span class="file-att">📄 ' + esc(a.name) + ' <span style="opacity:.7">' + esc(a.kind) + '</span></span>').join('');
   div.innerHTML = '<div class="chat-avatar">' + (role==='user'?'我':'AI') + '</div>' +
-    '<div class="chat-bubble">' + (role==='user' ? attHtml + '<p>' + esc(content).replace(/\n/g,'<br>') + '</p>' : md(content)) + '</div>';
+    '<div class="chat-bubble">' + (role==='user' ? (attHtml?'<div>'+attHtml+'</div>':'') + '<p>' + esc(content).replace(/\n/g,'<br>') + '</p>' : md(content)) + '</div>';
   msgs.appendChild(div); msgs.scrollTop = msgs.scrollHeight;
   return div;
 }
@@ -135,30 +320,39 @@ async function send() {
       const txt = m.querySelector('.chat-bubble').innerText.trim();
       if (txt) history.push({ role, content: txt.slice(0, 8000) });
     });
+    const div = addMsg('bot', '<p style="color:var(--text-light);">🧠 大模型思考中…</p>');
+    const bubble = div.querySelector('.chat-bubble');
     const r = await fetch('/api/chat', { method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({ messages: history.slice(-11), model: undefined,
+      body: JSON.stringify({ messages: history.slice(-11),
         tool: TOOL && TOOL.id!=='general' ? { name:TOOL.name, description:TOOL.description||'', reply:TOOL.reply||'' } : null,
         files: files.map(f => ({ id:f.id, name:f.name })) }) });
     const data = await r.json().catch(()=>({}));
     if (!r.ok || !data.ok) throw new Error(data.error || ('HTTP ' + r.status));
-    addMsg('bot', data.text + '\n\n<p style="font-size:11px;color:var(--muted);">🤖 ' + esc(data.model||'') + '</p>');
+    LLM_ONLINE = true;
+    bubble.innerHTML = md(data.text) +
+      '<p style="font-size:11px;color:var(--text-light);margin-top:6px;">🤖 ' + esc(data.model||'') + '</p>';
   } catch(e) {
-    addMsg('bot', (TOOL && TOOL.reply ? TOOL.reply : '（助手暂不可用）') +
-      '\n\n> ⚠️ ' + esc(String(e.message||e)) + ' — 大模型不可用时回退到本 Agent 内置模板。');
-    $('engineBadge') && ($('engineBadge').textContent='本地模板（大模型未连）');
-  } finally { PEND = []; renderPend(); $('sendBtn').disabled = false; $('inp').focus(); }
+    LLM_ONLINE = false;
+    const b = $('engineBadge'); if (b) { b.textContent='本地模板（大模型未连）'; b.style.color='var(--amber)'; }
+    msgs.lastChild.querySelector('.chat-bubble').innerHTML =
+      md((TOOL && TOOL.reply ? TOOL.reply : '（助手暂不可用）') +
+      '\n\n> ⚠️ 大模型调用失败（' + esc(String(e.message||e)) + '），已回退到本 Agent 内置模板。');
+  } finally {
+    PEND = []; renderPend(); $('sendBtn').disabled = false;
+    msgs.scrollTop = msgs.scrollHeight; $('inp').focus();
+  }
 }
 
 /* ---------- uploads ---------- */
 function fmtSize(n){ return n>1048576 ? (n/1048576).toFixed(1)+'MB' : Math.max(1,Math.round(n/1024))+'KB'; }
 function renderPend() {
   $('pend').innerHTML = PEND.map((f,i) =>
-    '<span class="fp">📄 <b>' + esc(f.name) + '</b><span class="sz">' + fmtSize(f.size) + ' · ' + f.kind + '</span>' +
+    '<span class="fp">📄 <b>' + esc(f.name) + '</b><span class="sz">' + fmtSize(f.size) + ' · ' + esc(f.kind) + '</span>' +
     '<button data-i="' + i + '" title="移除">✕</button></span>').join('');
   $('upList').innerHTML = PEND.length
     ? PEND.map(f => '<div class="up-item"><span class="icon">📄</span><span class="nm">' + esc(f.name) + '</span>' +
-      '<span class="st' + (f.kind==='已存档待解析'?' hold':'') + '">' + f.kind + '</span></div>').join('')
-    : '<div class="sub">暂无上传文件</div>';
+      '<span class="st' + (f.kind==='已存档待解析'?' hold':'') + '">' + esc(f.kind) + '</span></div>').join('')
+    : '<div class="sub-note">暂无上传文件</div>';
 }
 $('pend').addEventListener('click', e => { const b=e.target.closest('button'); if(b){ PEND.splice(+b.dataset.i,1); renderPend(); } });
 async function upload(fileList) {
@@ -189,8 +383,16 @@ document.addEventListener('dragover', e => e.preventDefault());
 document.addEventListener('drop', e => { e.preventDefault(); if (e.dataTransfer.files.length) upload(e.dataTransfer.files); });
 
 /* ---------- glue ---------- */
+$('quick').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { $('inp').value = b.textContent; send(); } });
 $('sendBtn').addEventListener('click', send);
 $('inp').addEventListener('keydown', e => { if (e.key==='Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
+$('quickPrompts').addEventListener('click', e => {
+  const a = e.target.closest('a[data-prompt]');
+  if (!a) return;
+  e.preventDefault();
+  $('inp').value = a.dataset.prompt;
+  send();
+});
 (function tick(){ const d=new Date();
   $('clock').textContent = d.toLocaleDateString('zh-CN',{month:'2-digit',day:'2-digit',weekday:'short'}) + ' ' + d.toLocaleTimeString('zh-CN',{hour12:false});
   setTimeout(tick,1000); })();
