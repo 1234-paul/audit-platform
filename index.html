@@ -45,8 +45,8 @@ body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Mi
 .agent-tools { display:flex; flex-direction:column; gap:7px; }
 .agent-tool-btn { display:flex; align-items:center; gap:7px; width:100%; text-align:left;
     padding:8px 10px; background:var(--card); border:1px solid var(--border); border-radius:8px;
-    color:var(--text); font-size:13px; cursor:pointer; transition:all .15s ease; }
-.agent-tool-btn:hover { border-color:var(--accent); color:var(--accent); }
+    color:var(--text); font-size:13px; cursor:pointer; transition:all .15s ease; text-decoration:none; }
+.agent-tool-btn:hover { border-color:var(--accent); color:var(--accent); background:#fef7f8; }
 .agent-tool-btn .icon { font-size:14px; }
 
 /* Nav list */
@@ -210,15 +210,8 @@ function renderTools() {
   const tools = enabledTools();
   if (!tools.length) { el.innerHTML = '<button class="agent-tool-btn" disabled>暂无启用工具 · 去管理</button>'; return; }
   el.innerHTML = tools.map(t =>
-    '<button class="agent-tool-btn" data-tool="' + t.id + '"><span class="icon">' + (t.icon || '🔧') + '</span>' +
-    t.name.replace(/</g, '&lt;') + '</button>').join('');
-  el.querySelectorAll('.agent-tool-btn[data-tool]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const t = tools.find(x => x.id === btn.dataset.tool);
-      addMsg('user', '启动：' + t.name);
-      botReply(t.name, t);
-    });
-  });
+    '<a class="agent-tool-btn" href="/agent.html?id=' + encodeURIComponent(t.id) + '" title="' + (t.description || t.name).replace(/"/g, '&quot;') + '">' +
+    '<span class="icon">' + (t.icon || '🔧') + '</span>' + t.name.replace(/</g, '&lt;') + '</a>').join('');
 }
 
 /* ============ 聊天逻辑 ============ */
