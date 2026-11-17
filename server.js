@@ -1,5 +1,5 @@
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
-const root = path.resolve('C:/Users/HUAWEI/.openclaw/workspace/audit_platform');
+const root = __dirname;
 const toolsFile = path.join(root, 'tools.json');
 const uploadsDir = path.join(root, 'uploads');
 if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
