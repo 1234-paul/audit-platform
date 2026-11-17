@@ -1,6 +1,36 @@
-const http = require('http'), fs = require('fs'), path = require('path');
+const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
 const root = path.resolve('C:/Users/HUAWEI/.openclaw/workspace/audit_platform');
 const toolsFile = path.join(root, 'tools.json');
+const uploadsDir = path.join(root, 'uploads');
+if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
+
+const TEXT_EXT = new Set(['.txt','.csv','.tsv','.json','.log','.md','.xml']);
+const SHEET_EXT = new Set(['.xlsx','.xls']);
+const HOLD_EXT = new Set(['.pdf','.png','.jpg','.jpeg','.bmp','.gif','.tif','.tiff','.zip','.rar','.7z','.doc','.docx','.ofd']);
+
+function uploadKind(ext) {
+  if (TEXT_EXT.has(ext)) return '文本已解析';
+  if (SHEET_EXT.has(ext)) return '表格已登记';
+  return '已存档待解析';
+}
+function saveUpload(name, buf) {
+  const id = crypto.randomBytes(8).toString('hex');
+  const safe = String(name || 'file').replace(/[\\/:*?"<>|]/g, '_').slice(0, 120) || 'file';
+  const ext = path.extname(safe).toLowerCase();
+  const dataPath = path.join(uploadsDir, id + '__' + safe);
+  fs.writeFileSync(dataPath, buf);
+  const kind = uploadKind(ext);
+  let text = '';
+  if (kind === '文本已解析') text = buf.toString('utf8').replace(/\u0000/g, '');
+  const meta = { id, name: safe, ext, kind, size: buf.length, text: text.slice(0, 60000), at: Date.now() };
+  fs.writeFileSync(path.join(uploadsDir, id + '.meta.json'), JSON.stringify(meta), 'utf8');
+  return meta;
+}
+function loadUpload(id) {
+  if (!/^[a-f0-9]{16}$/.test(String(id))) return null;
+  try { return JSON.parse(fs.readFileSync(path.join(uploadsDir, id + '.meta.json'), 'utf8')); }
+  catch (e) { return null; }
+}
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.js': 'text/javascript; charset=utf-8' };
 
@@ -39,6 +69,17 @@ async function handleChat(req, res) {
       + (payload.tool.description ? '说明：' + payload.tool.description + '。' : '')
       + (payload.tool.reply ? '该工具的既有分析模板如下，请在此基础上结合用户输入展开、不要原样照抄：\n' + String(payload.tool.reply).slice(0, 2000) : '');
   }
+  // ---- 附件上下文：文本/表格类注入内容；图片/PDF 明确告知已存档待视觉解析 ----
+  const atts = Array.isArray(payload.files) ? payload.files.slice(0, 5) : [];
+  for (const f of atts) {
+    const m = loadUpload(f && f.id);
+    if (!m) continue;
+    if (m.text) {
+      system += '\n\n【用户上传文件「' + m.name + '」内容' + (m.size > 60000 ? '（截断至前 60000 字符）' : '') + '】\n' + m.text;
+    } else {
+      system += '\n\n【用户上传文件「' + m.name + '」，' + m.kind + '（' + Math.round(m.size/1024) + 'KB）。当前模型为纯文本，无法直接读取该格式内容；请告知用户文件已接收存档，并建议转为 CSV/TXT 文本以获得完整分析。】';
+    }
+  }
 
   try {
     const r = await fetch(LLM_BASE.replace(/\/$/, '') + '/v1/messages', {
@@ -63,6 +104,23 @@ async function handleChat(req, res) {
 }
 
 http.createServer((req, res) => {
+  // ---- API: 文件上传（raw body，?name=原名）----
+  if (req.url.startsWith('/api/upload') && req.method === 'POST') {
+    let name = 'file';
+    try { name = decodeURIComponent(new URL(req.url, 'http://x').searchParams.get('name') || 'file'); } catch (e) {}
+    const chunks = []; let total = 0;
+    req.on('data', d => { total += d.length; if (total > 8 * 1048576) { req.destroy(); return; } chunks.push(d); });
+    req.on('end', () => {
+      try {
+        const meta = saveUpload(name, Buffer.concat(chunks));
+        return sendJSON(res, 200, { ok: true, id: meta.id, name: meta.name, kind: meta.kind, size: meta.size,
+          note: meta.kind === '文本已解析' ? '内容将随下一条消息进入模型上下文' : (meta.kind === '表格已登记' ? '建议另存为 CSV 以获得完整分析' : null) });
+      }
+      catch (e) { return sendJSON(res, 500, { error: String(e.message) }); }
+    });
+    return;
+  }
+
   // ---- API: 工具注册表读写 ----
   if (req.url === '/api/tools' && req.method === 'GET') {
     try { return sendJSON(res, 200, JSON.parse(fs.readFileSync(toolsFile, 'utf8'))); }

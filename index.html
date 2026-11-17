@@ -3,362 +3,121 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>审计智能平台 · Audit Platform</title>
-<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
-<style>
-* { margin:0; padding:0; box-sizing:border-box; }
-:root {
-    --bg:#f4f6fa; --card:#ffffff; --border:#e3e8ef;
-    --text:#1f2937; --text-light:#6b7280;
-    --primary:#1a3c6e; --primary-2:#2d5aa0;
-    --accent:#c41e3a; --green:#0e9f6e; --amber:#c27803;
-    --shadow:0 1px 3px rgba(16,42,67,.08);
-}
-body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
-       background:var(--bg); color:var(--text); line-height:1.6; }
-@keyframes fadeIn { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
-.icon { font-style:normal; line-height:1; flex-shrink:0; display:inline-flex; align-items:center; justify-content:center; }
-
-/* Header */
-.header { background:var(--primary); color:#fff; padding:0 24px; height:56px;
-          display:flex; align-items:center; justify-content:space-between;
-          position:sticky; top:0; z-index:100; box-shadow:0 2px 8px rgba(16,42,67,.2); }
-.header .brand { display:flex; align-items:center; gap:10px; font-size:17px; font-weight:600; }
-.header .brand .icon { font-size:22px; }
-.header .userbox { display:flex; align-items:center; gap:14px; font-size:13px; }
-.header .userbox .avatar { width:30px; height:30px; border-radius:50%; background:var(--accent);
-          display:flex; align-items:center; justify-content:center; font-size:13px; font-weight:600; }
-
-/* Layout */
-.layout { display:flex; gap:18px; padding:18px 24px; max-width:1440px; margin:0 auto; }
-.sidebar { width:230px; flex-shrink:0; }
-.main { flex:1; min-width:0; }
-@media (max-width:960px){ .layout{flex-direction:column;} .sidebar{width:100%;} }
-
-/* Cards */
-.panel { background:var(--card); border:1px solid var(--border); border-radius:12px;
-         box-shadow:var(--shadow); padding:16px; margin-bottom:16px; animation:fadeIn .3s ease; }
-.panel h3 { font-size:14px; color:var(--primary); margin-bottom:10px; display:flex; align-items:center; gap:6px; }
-.panel h3 .icon { font-size:15px; }
-
-/* Agent tool buttons */
-.agent-tools { display:flex; flex-direction:column; gap:7px; }
-.agent-tool-btn { display:flex; align-items:center; gap:7px; width:100%; text-align:left;
-    padding:8px 10px; background:var(--card); border:1px solid var(--border); border-radius:8px;
-    color:var(--text); font-size:13px; cursor:pointer; transition:all .15s ease; }
-.agent-tool-btn:hover { border-color:var(--accent); color:var(--accent); }
-.agent-tool-btn .icon { font-size:14px; }
-
-/* Nav list */
-.nav-list a { display:flex; align-items:center; gap:8px; padding:7px 10px; border-radius:8px;
-    color:var(--text); text-decoration:none; font-size:13px; }
-.nav-list a:hover, .nav-list a.active { background:#eef2f8; color:var(--primary-2); }
-.nav-list a .icon { font-size:14px; width:18px; }
-
-/* Stat cards */
-.stat-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin-bottom:16px; }
-@media (max-width:800px){ .stat-grid{grid-template-columns:repeat(2,1fr);} }
-.stat { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:14px 16px; box-shadow:var(--shadow); animation:fadeIn .3s ease; }
-.stat .num { font-size:24px; font-weight:700; color:var(--primary); }
-.stat .lbl { font-size:12px; color:var(--text-light); margin-top:2px; }
-.stat .trend { font-size:12px; margin-top:6px; }
-.stat .trend.up { color:var(--green); } .stat .trend.down { color:var(--accent); }
-
-/* Chat */
-.chat-box { border:1px solid var(--border); border-radius:12px; overflow:hidden; background:var(--card); }
-.chat-messages { height:600px; overflow-y:auto; padding:14px; }
-.chat-messages.short { height:400px; overflow-y:auto; padding:14px; }
-.chat-msg { margin-bottom:12px; display:flex; gap:8px; animation:fadeIn 0.3s ease; }
-.chat-msg.user { flex-direction:row-reverse; }
-.chat-msg .chat-avatar { width:30px; height:30px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:13px; flex-shrink:0; }
-.chat-msg.user .chat-avatar { background:var(--primary-2); color:#fff; }
-.chat-msg.bot .chat-avatar { background:var(--accent); color:#fff; }
-.chat-bubble { max-width:78%; background:#f1f4f9; border:1px solid var(--border); border-radius:10px; padding:9px 12px; font-size:14px; }
-.chat-msg.user .chat-bubble { background:var(--primary); color:#fff; border-color:var(--primary); }
-.chat-bubble h4,.chat-bubble h5 { margin:8px 0 4px; font-size:13px; color:var(--primary); }
-.chat-bubble ul,.chat-bubble ol { margin:4px 0 8px 18px; }
-.chat-bubble li { margin-bottom:3px; }
-.chat-bubble p { margin-bottom:6px; } .chat-bubble p:last-child { margin-bottom:0; }
-.chat-bubble code { background:#e8edf5; padding:1px 5px; border-radius:4px; font-size:12.5px; }
-.chat-bubble pre { background:#0f1b2d; color:#dbe7ff; padding:10px 12px; border-radius:8px; overflow-x:auto; margin:8px 0; }
-.chat-bubble pre code { background:none; color:inherit; padding:0; }
-.chat-bubble table { border-collapse:collapse; margin:8px 0; font-size:12.5px; width:100%; }
-.chat-bubble th,.chat-bubble td { border:1px solid var(--border); padding:4px 8px; text-align:left; }
-.chat-bubble th { background:#eef2f8; }
-.chat-input-row { display:flex; gap:8px; padding:10px; border-top:1px solid var(--border); background:#fafbfd; }
-.chat-input-row textarea { flex:1; resize:none; border:1px solid var(--border); border-radius:8px; padding:8px 10px;
-    font-size:13.5px; font-family:inherit; height:44px; outline:none; }
-.chat-input-row textarea:focus { border-color:var(--primary-2); }
-.send-btn { background:var(--primary); color:#fff; border:none; border-radius:8px; padding:0 18px;
-    font-size:13.5px; cursor:pointer; display:flex; align-items:center; gap:6px; }
-.send-btn:hover { background:var(--primary-2); }
-.chat-titlebar { display:flex; align-items:center; justify-content:space-between; padding:10px 14px;
-    border-bottom:1px solid var(--border); background:#fafbfd; font-size:13.5px; font-weight:600; color:var(--primary); }
-.chat-titlebar .icon { font-size:15px; }
-.chat-titlebar .right { display:flex; align-items:center; gap:8px; font-weight:400; font-size:12px; color:var(--text-light); }
-
-/* Data table */
-.data-table { width:100%; border-collapse:collapse; font-size:13px; }
-.data-table th { text-align:left; color:var(--text-light); font-weight:600; font-size:12px; padding:6px 8px; border-bottom:1px solid var(--border); }
-.data-table td { padding:7px 8px; border-bottom:1px solid #eef1f6; }
-.data-table tr:hover td { background:#f7f9fc; }
-.badge { display:inline-block; padding:1px 8px; border-radius:10px; font-size:11.5px; }
-.badge.high { background:#fbe3e7; color:var(--accent); }
-.badge.mid { background:#fdf1dc; color:var(--amber); }
-.badge.low { background:#e0f4ea; color:var(--green); }
-.badge.done { background:#e8edf8; color:var(--primary-2); }
-</style>
+<title>审计智能平台 · Agent 工作台</title>
+<link rel="stylesheet" href="/assets/shell.css">
 </head>
 <body>
 <header class="header">
-  <div class="brand"><span class="icon">🛡</span>审计智能平台 <span style="font-weight:400;opacity:.7;font-size:13px;">Audit Platform</span></div>
-  <div class="userbox">
-    <span id="clock" style="opacity:.8;"></span>
-    <div class="avatar">审计</div>
-  </div>
+  <a class="brand" href="/"><span class="icon">🛡</span>审计智能平台 <small>Audit Platform</small></a>
+  <nav class="tabs">
+    <a href="/" class="active">Agent 总览</a>
+    <a href="/agent.html?id=general">通用助手</a>
+    <a href="/tools.html">工具库管理</a>
+  </nav>
+  <div class="hdr-right"><span id="clock"></span><div class="avatar">审计</div></div>
 </header>
 
-<div class="layout">
-  <aside class="sidebar">
-    <div class="panel">
-      <h3><span class="icon">🤖</span>审计 Agent 工具</h3>
-      <div class="agent-tools" id="agentTools"><button class="agent-tool-btn" disabled>工具加载中…</button></div>
-      <a href="/tools.html" style="display:inline-flex;align-items:center;gap:5px;margin-top:10px;font-size:12px;color:var(--primary-2);text-decoration:none;"><span class="icon">🛠</span>管理工具库</a>
-    </div>
-    <div class="panel">
-      <h3><span class="icon">⚡</span>快捷指令</h3>
-      <div class="nav-list" id="quickPrompts">
-        <a href="#" data-prompt="帮我筛查本期预算执行数据中的疑点"><span class="icon">🔍</span>预算疑点筛查</a>
-        <a href="#" data-prompt="用本福特定律检测报销金额分布"><span class="icon">ƒ</span>金额分布检测</a>
-        <a href="#" data-prompt="生成一份大数据审计日报"><span class="icon">📰</span>生成审计日报</a>
-        <a href="#" data-prompt="梳理被审计单位关联图谱"><span class="icon">🌳</span>关联图谱梳理</a>
-      </div>
-    </div>
-    <div class="panel">
-      <h3><span class="icon">🕒</span>最近任务</h3>
-      <div class="nav-list" id="recentTasks"></div>
-    </div>
-  </aside>
+<div class="wrap">
+  <div class="stat-grid">
+    <div class="stat"><div class="num">1,284</div><div class="lbl">本期筛查疑点</div><div class="trend up">▲ 12.3% 较上月</div></div>
+    <div class="stat"><div class="num">326</div><div class="lbl">已核实问题</div><div class="trend up">▲ 8.1% 较上月</div></div>
+    <div class="stat"><div class="num">¥ 4.7亿</div><div class="lbl">涉及金额</div><div class="trend down">▼ 3.4% 较上月</div></div>
+    <div class="stat"><div class="num">57</div><div class="lbl">在审项目</div><div class="trend up">▲ 5 新增</div></div>
+  </div>
 
-  <main class="main">
-    <div class="stat-grid">
-      <div class="stat"><div class="num">1,284</div><div class="lbl">本期筛查疑点</div><div class="trend up">▲ 12.3% 较上月</div></div>
-      <div class="stat"><div class="num">326</div><div class="lbl">已核实问题</div><div class="trend up">▲ 8.1% 较上月</div></div>
-      <div class="stat"><div class="num">¥ 4.7亿</div><div class="lbl">涉及金额</div><div class="trend down">▼ 3.4% 较上月</div></div>
-      <div class="stat"><div class="num">57</div><div class="lbl">在审项目</div><div class="trend up">▲ 5 新增</div></div>
+  <div class="toolbar">
+    <div class="search"><span class="icon">🔍</span>
+      <input id="q" placeholder="搜索 Agent / 关键词，如：围标、发票、本福特定律…">
     </div>
+    <div class="chipbar" id="chips"></div>
+  </div>
 
-    <div class="chat-box">
-      <div class="chat-titlebar">
-        <span><span class="icon">🧠</span> 审计智能助手</span>
-        <span class="right"><span class="icon">⚡</span>Agent 模式 · <span id="engineBadge">连接大模型…</span></span>
-      </div>
-      <div class="chat-messages" id="chatMessages"></div>
-      <div class="chat-input-row">
-        <textarea id="chatInput" placeholder="输入审计问题，或点击左侧 Agent 工具…（Enter 发送，Shift+Enter 换行）"></textarea>
-        <button class="send-btn" id="sendBtn"><span class="icon">➤</span>发送</button>
-      </div>
-    </div>
-
-    <div class="panel" style="margin-top:16px;">
-      <h3><span class="icon">⚠️</span>最新疑点线索</h3>
-      <table class="data-table">
-        <thead><tr><th>编号</th><th>被审计单位</th><th>疑点类型</th><th>涉及金额</th><th>风险</th><th>状态</th></tr></thead>
-        <tbody id="leadBody"></tbody>
-      </table>
-    </div>
-  </main>
+  <div id="grid"><div class="empty">Agent 列表加载中…（需通过 http://127.0.0.1:8777/ 访问）</div></div>
+  <div class="foot-note" id="foot"></div>
 </div>
+
 <script>
-/* ============ 演示数据 ============ */
-const LEADS = [
-  { id:"GD-2026-1187", org:"某市城投集团", type:"大额拆单规避招标", amt:"¥ 1,860万", risk:"high", status:"核实中" },
-  { id:"GD-2026-1182", org:"某县惠农补贴中心", type:"同一账户多次领取", amt:"¥ 93.5万", risk:"high", status:"已移交" },
-  { id:"GD-2026-1176", org:"省属某高校后勤处", type:"报销金额 Benford 异常", amt:"¥ 41.2万", risk:"mid", status:"核实中" },
-  { id:"GD-2026-1170", org:"某区医保基金", type:"分解收费套取基金", amt:"¥ 220.8万", risk:"mid", status:"初步筛查" },
-  { id:"GD-2026-1164", org:"市属某国企", type:"关联方资金占用", amt:"¥ 3,400万", risk:"high", status:"已定性" },
-  { id:"GD-2026-1159", org:"某县扶贫办", type:"项目名称重复申报", amt:"¥ 15.6万", risk:"low", status:"已排除" }
-];
-const RECENT = [
-  { name:"预算执行联网筛查 v3", time:"今天 14:22" },
-  { name:"惠农补贴数据比对", time:"今天 09:10" },
-  { name:"医保基金大数据模型", time:"昨天 17:45" },
-  { name:"经济责任审计台账导入", time:"11-07 11:30" }
-];
+const CAT_COLOR = { collect:"#2d5aa0", screen:"#c41e3a", model:"#6d28d9", qualify:"#c27803", report:"#0e9f6e", assist:"#0f766e" };
+let REG = { categories:[], tools:[] };
+let activeCat = "all";
 
-/* ============ 工具注册表（独立管理：/tools.html · /api/tools） ============ */
-let REGISTRY = { categories: [], tools: [] };
-const FALLBACK_REPLY = '我加载不了工具注册表（需通过 http://127.0.0.1:8777/ 访问本页面）。';
-
-async function loadRegistry() {
+async function boot() {
   try {
-    const r = await fetch('/api/tools');
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    REGISTRY = await r.json();
-  } catch (e) {
-    console.warn('tool registry load failed:', e);
-    REGISTRY = { categories: [], tools: [] };
+    const r = await fetch('/api/tools'); if (!r.ok) throw new Error(r.status);
+    REG = await r.json();
+  } catch(e) {
+    document.getElementById('grid').innerHTML =
+      '<div class="empty">工具注册表加载失败：' + e.message + '<br>请通过 <b>http://127.0.0.1:8777/</b> 访问（node server.js）。</div>';
+    return;
   }
-  renderTools();
-  return REGISTRY;
+  renderChips(); render();
 }
 
-function enabledTools() { return REGISTRY.tools.filter(t => t.enabled); }
+function needsFile(t) {
+  const kw = ["导入","解析","OCR","查验","账套","流水","发票","比对","核对","上传","扫描"];
+  if (t.needsFile === true) return true;
+  const s = (t.name + (t.keywords||[]).join(""));
+  return kw.some(k => s.includes(k));
+}
 
-function renderTools() {
-  const el = document.getElementById('agentTools');
-  const tools = enabledTools();
-  if (!tools.length) { el.innerHTML = '<button class="agent-tool-btn" disabled>暂无启用工具 · 去管理</button>'; return; }
-  el.innerHTML = tools.map(t =>
-    '<button class="agent-tool-btn" data-tool="' + t.id + '"><span class="icon">' + (t.icon || '🔧') + '</span>' +
-    t.name.replace(/</g, '&lt;') + '</button>').join('');
-  el.querySelectorAll('.agent-tool-btn[data-tool]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const t = tools.find(x => x.id === btn.dataset.tool);
-      addMsg('user', '启动：' + t.name);
-      botReply(t.name, t);
-    });
+function renderChips() {
+  const el = document.getElementById('chips');
+  const on = REG.tools.filter(t=>t.enabled).length;
+  el.innerHTML = '<button class="chip active" data-cat="all">全部 (' + on + ')</button>' +
+    REG.categories.map(c => '<button class="chip" data-cat="' + c.id + '">' + (c.icon||'📁') + ' ' + c.name + '</button>').join('');
+  el.addEventListener('click', e => {
+    const b = e.target.closest('.chip'); if (!b) return;
+    activeCat = b.dataset.cat;
+    el.querySelectorAll('.chip').forEach(x=>x.classList.toggle('active', x===b));
+    render();
   });
 }
 
-/* ============ 聊天逻辑 ============ */
-const chatBox = document.getElementById("chatMessages");
-const chatInput = document.getElementById("chatInput");
+function card(t, catName) {
+  const nf = needsFile(t);
+  return '<a class="agent" style="--cat:' + (CAT_COLOR[t.category]||'var(--primary-2)') + '" href="/agent.html?id=' + encodeURIComponent(t.id) + '">' +
+    '<div class="a-top"><span class="icon">' + (t.icon||'🔧') + '</span><span class="a-name">' + esc(t.name) + '</span></div>' +
+    '<div class="a-desc">' + esc(t.description || (catName||'') + ' · ' + (t.keywords||[]).slice(0,4).join('、')) + '</div>' +
+    '<div class="a-foot">' +
+      '<span class="tag ' + (nf?'file':'chat') + '">' + (nf ? '📎 可上传文件' : '💬 对话式') + '</span>' +
+      '<span class="enter">进入 →</span>' +
+    '</div></a>';
+}
+function esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 
-function esc(s){ return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
-
-function md(text){
-  if (typeof marked !== "undefined" && marked.parse) {
-    try { return marked.parse(text); } catch(e) { /* fall through */ }
+function render() {
+  const q = document.getElementById('q').value.trim().toLowerCase();
+  const match = t => !q || (t.name + ' ' + (t.keywords||[]).join(' ') + ' ' + (t.description||'')).toLowerCase().includes(q);
+  const tools = REG.tools.filter(t => t.enabled && (activeCat==='all' || t.category===activeCat) && match(t));
+  const g = document.getElementById('grid');
+  if (!tools.length) {
+    g.innerHTML = '<div class="empty">没有匹配的 Agent。换个关键词，或去 <a href="/tools.html">工具库管理</a> 启用更多工具。</div>';
+    document.getElementById('foot').textContent=''; return;
   }
-  return "<p>" + esc(text).replace(/\n/g,"<br>") + "</p>";
-}
-
-function addMsg(role, content){
-  const div = document.createElement("div");
-  div.className = "chat-msg " + role;
-  const av = role === "user" ? "我" : "AI";
-  div.innerHTML = '<div class="chat-avatar">' + av + '</div>' +
-                  '<div class="chat-bubble">' + (role==="user" ? "<p>"+esc(content)+"</p>" : md(content)) + "</div>";
-  chatBox.appendChild(div);
-  chatBox.scrollTop = chatBox.scrollHeight;
-  return div;
-}
-
-function pickTool(text) {
-  const t = text.toLowerCase();
-  for (const tool of enabledTools()) {
-    if ((tool.keywords || []).some(k => t.includes(String(k).toLowerCase()))) return tool;
+  let html = '';
+  if (activeCat === 'all') {
+    for (const c of REG.categories) {
+      const ts = tools.filter(t => t.category === c.id);
+      if (!ts.length) continue;
+      html += '<section class="cat-sec"><div class="cat-head"><span class="icon">' + (c.icon||'📁') + '</span><h2>' + esc(c.name) + '</h2>' +
+        '<span class="n">' + ts.length + ' 个</span><div class="bar"></div></div><div class="agent-grid">' +
+        ts.map(t=>card(t,c.name)).join('') + '</div></section>';
+    }
+  } else {
+    const c = REG.categories.find(x=>x.id===activeCat) || {name:activeCat};
+    html = '<section class="cat-sec"><div class="cat-head"><span class="icon">' + (c.icon||'📁') + '</span><h2>' + esc(c.name) + '</h2>' +
+      '<span class="n">' + tools.length + ' 个</span><div class="bar"></div></div><div class="agent-grid">' +
+      tools.map(t=>card(t,c.name)).join('') + '</div></section>';
   }
-  return null;
+  g.innerHTML = html;
+  document.getElementById('foot').textContent = '共 ' + tools.length + ' 个可用 Agent · 每个 Agent 有独立工作台与文件上传入口';
 }
 
-let LLM_ONLINE = false;
-
-async function probeLLM() {
-  const badge = document.getElementById('engineBadge');
-  try {
-    const r = await fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messages: [{ role: 'user', content: 'hi' }] }) });
-    if (r.ok) { LLM_ONLINE = true; badge.textContent = '大模型在线'; badge.style.color = 'var(--green)'; }
-    else throw new Error('HTTP ' + r.status);
-  } catch (e) { LLM_ONLINE = false; badge.textContent = '本地规则（大模型未连）'; badge.style.color = 'var(--amber)'; }
-}
-
-function localRuleReply(userText, tool) {
-  const typing = addMsg('bot', '<p style="color:var(--text-light);">本地规则回复（大模型未连上）…</p>');
-  setTimeout(() => {
-    typing.querySelector('.chat-bubble').innerHTML = md(tool ? tool.reply : FALLBACK_REPLY);
-    chatBox.scrollTop = chatBox.scrollHeight;
-  }, 420);
-}
-
-async function llmReply(userText, tool) {
-  const history = [];
-  chatBox.querySelectorAll('.chat-msg').forEach(m => {
-    const role = m.classList.contains('user') ? 'user' : 'assistant';
-    const txt = m.querySelector('.chat-bubble').innerText.trim();
-    if (txt && !txt.startsWith('分析中')) history.push({ role, content: txt });
-  });
-  const msgs = history.slice(-11);
-  if (!msgs.length || msgs[msgs.length-1].content !== userText) msgs.push({ role: 'user', content: userText });
-
-  const div = addMsg('bot', '<p style="color:var(--text-light);">🧠 大模型思考中…</p>');
-  const bubble = div.querySelector('.chat-bubble');
-  try {
-    const r = await fetch('/api/chat', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messages: msgs, tool: tool ? { name: tool.name, description: tool.description || '', reply: tool.reply || '' } : null })
-    });
-    const data = await r.json().catch(() => ({}));
-    if (!r.ok || !data.ok) throw new Error(data.error || ('HTTP ' + r.status));
-    bubble.innerHTML = md(data.text) +
-      '<p style="font-size:11px;color:var(--text-light);margin-top:6px;">🤖 ' + esc(data.model) + '</p>';
-  } catch (e) {
-    LLM_ONLINE = false;
-    bubble.innerHTML = md((tool && tool.reply ? tool.reply : FALLBACK_REPLY) +
-      '\n\n> ⚠️ 大模型调用失败（' + esc(String(e.message || e)) + '），已回退到本地工具模板。');
-    document.getElementById('engineBadge').textContent = '本地规则（大模型未连）';
-  }
-  chatBox.scrollTop = chatBox.scrollHeight;
-}
-
-function botReply(userText, forcedTool) {
-  const tool = forcedTool || pickTool(userText) || null;
-  if (LLM_ONLINE) llmReply(userText, tool); else localRuleReply(userText, tool);
-}
-
-function send(){
-  const v = chatInput.value.trim();
-  if (!v) return;
-  addMsg("user", v);
-  chatInput.value = "";
-  botReply(v);
-}
-
-document.getElementById("sendBtn").addEventListener("click", send);
-chatInput.addEventListener("keydown", e => {
-  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); }
-});
-
-
-/* 快捷指令 */
-document.getElementById("quickPrompts").addEventListener("click", e => {
-  const a = e.target.closest("a[data-prompt]");
-  if (!a) return;
-  e.preventDefault();
-  chatInput.value = a.dataset.prompt;
-  send();
-});
-
-/* ============ 渲染 ============ */
-function renderLeads(){
-  const tb = document.getElementById("leadBody");
-  tb.innerHTML = LEADS.map(l =>
-    "<tr><td>"+l.id+"</td><td>"+l.org+"</td><td>"+l.type+"</td><td>"+l.amt+
-    '</td><td><span class="badge '+l.risk+'">'+(l.risk==="high"?"高":l.risk==="mid"?"中":"低")+
-    '</span></td><td><span class="badge done">'+l.status+"</span></td></tr>").join("");
-}
-function renderRecent(){
-  const el = document.getElementById("recentTasks");
-  el.innerHTML = RECENT.map(r =>
-    '<a href="#"><span class="icon">⏳</span><span>'+r.name+
-    '<br><span style="font-size:11px;color:var(--text-light);">'+r.time+"</span></span></a>").join("");
-}
-function tickClock(){
-  const d = new Date();
-  document.getElementById("clock").textContent =
-    d.toLocaleDateString("zh-CN",{month:"2-digit",day:"2-digit",weekday:"short"}) + " " +
-    d.toLocaleTimeString("zh-CN",{hour12:false});
-}
-
-renderLeads(); renderRecent(); tickClock(); setInterval(tickClock, 1000);
-loadRegistry().then(() => {
-  probeLLM();
-  const welcome = '### 🧰 审计智能助手\n\n工具库共 **' + REGISTRY.tools.length + '** 个工具（' +
-    REGISTRY.categories.length + ' 类），当前启用 **' + enabledTools().length + '** 个。已接入大模型（qwen3.8-flash），可自由提问审计业务问题。\n\n- 左侧点击工具名带工具上下文调用\n- 输入场景关键词自动匹配\n- [管理工具库 →](/tools.html) 可启用/停用、编辑或新增工具\n\n试试：**围标分析** ｜ **发票连号** ｜ **补贴冒领比对** ｜ **生成审计日报**';
-  addMsg('bot', welcome);
-});
+document.getElementById('q').addEventListener('input', render);
+(function tick(){ const d=new Date();
+  document.getElementById('clock').textContent = d.toLocaleDateString('zh-CN',{month:'2-digit',day:'2-digit',weekday:'short'}) + ' ' + d.toLocaleTimeString('zh-CN',{hour12:false});
+  setTimeout(tick, 1000); })();
+boot();
 </script>
 </body>
 </html>

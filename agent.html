@@ -1,0 +1,199 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Agent 宸ヤ綔鍙?路 瀹¤鏅鸿兘骞冲彴</title>
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<link rel="stylesheet" href="/assets/shell.css">
+<link rel="stylesheet" href="/assets/wb.css">
+</head>
+<body>
+<header class="header">
+  <a class="brand" href="/"><span class="icon">馃洝</span>瀹¤鏅鸿兘骞冲彴 <small>Audit Platform</small></a>
+  <nav class="tabs">
+    <a href="/">Agent 鎬昏</a>
+    <a href="/agent.html?id=general">閫氱敤鍔╂墜</a>
+    <a href="/tools.html">宸ュ叿搴撶鐞?/a>
+  </nav>
+  <div class="hdr-right"><span id="clock"></span><div class="avatar">瀹¤</div></div>
+</header>
+
+<div class="wb">
+  <div class="wb-head" id="wbHead"><span class="icon big">鈴?/span><h1>鍔犺浇涓€?/h1></div>
+  <div class="wb-body">
+    <div class="wb-chat">
+      <div class="msgs" id="msgs"></div>
+      <div class="quick" id="quick"></div>
+      <div class="inp-wrap">
+        <div class="dropzone" id="dz"><span class="icon">馃搸</span><span id="dzTxt">鎶婃暟鎹枃浠舵嫋鍒拌繖閲岋紝鎴栫偣鍑婚€夋嫨涓婁紶锛堟敮鎸?csv / txt / xlsx / 鍥剧墖锛屸墹8MB锛?/span></div>
+        <div class="pend" id="pend"></div>
+        <div class="chat-input-row">
+          <input type="file" id="filePick" multiple hidden>
+          <button class="attach-btn" id="attachBtn" title="涓婁紶鏂囦欢">馃搸</button>
+          <textarea id="inp" placeholder="杈撳叆闂鎴栫洿鎺ヤ笅杈炬寚浠も€︼紙Enter 鍙戦€侊紝Shift+Enter 鎹㈣锛?></textarea>
+          <button class="send-btn" id="sendBtn"><span class="icon">鉃?/span>鍙戦€?/button>
+        </div>
+      </div>
+    </div>
+    <aside class="wb-aside">
+      <div class="panel"><h3><span class="icon">馃Ь</span>鏈?Agent 璇存槑</h3><div class="info-kv" id="info"></div></div>
+      <div class="panel"><h3><span class="icon">馃摛</span>鏈細璇濅笂浼?/h3><div id="upList" class="sub">鏆傛棤涓婁紶鏂囦欢</div></div>
+      <div class="panel"><h3><span class="icon">馃梻</span>鍚岀被 Agent</h3><div class="sib-list" id="sibs"></div></div>
+    </aside>
+  </div>
+</div>
+<script>
+const CAT_COLOR = { collect:"#2d5aa0", screen:"#c41e3a", model:"#6d28d9", qualify:"#c27803", report:"#0e9f6e", assist:"#0f766e" };
+const $ = id => document.getElementById(id);
+const esc = s => String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const TOOL_ID = new URLSearchParams(location.search).get('id') || 'general';
+const GENERAL = { id:'general', name:'閫氱敤瀹¤鍔╂墜', icon:'馃', category:'assist',
+  description:'涓嶉檺宸ュ叿鐨勫紑鏀惧紡瀹¤闂瓟锛氭€濊矾銆佹硶瑙勫彛寰勩€佹姤鍛婃帾杈為兘鍙互闂€傚彲涓婁紶鏁版嵁鏂囦欢杈呭姪鍒嗘瀽銆?,
+  keywords:[], reply:'' };
+let TOOL = null, REG = {categories:[],tools:[]}, PEND = [];  // PEND: uploaded file refs
+
+function needsFile(t) {
+  if (t.needsFile === true) return true;
+  const kw = ["瀵煎叆","瑙ｆ瀽","OCR","鏌ラ獙","璐﹀","娴佹按","鍙戠エ","姣斿","鏍稿","涓婁紶","鎵弿"];
+  return kw.some(k => (t.name + (t.keywords||[]).join('')).includes(k));
+}
+function md(text) {
+  if (typeof marked !== 'undefined' && marked.parse) { try { return marked.parse(text); } catch(e){} }
+  return '<p>' + esc(text).replace(/\n/g,'<br>') + '</p>';
+}
+
+async function boot() {
+  try { const r = await fetch('/api/tools'); if (r.ok) REG = await r.json(); } catch(e){}
+  TOOL = TOOL_ID === 'general' ? GENERAL : (REG.tools.find(t => t.id === TOOL_ID) || null);
+  if (!TOOL) {
+    $('wbHead').innerHTML = '<span class="icon big">鉂?/span><h1>鏈壘鍒?Agent銆? + esc(TOOL_ID) + '銆?/h1>' +
+      '<a class="enter" style="--cat:var(--primary-2)" href="/">鈫?鍥炴€昏</a>';
+    TOOL = GENERAL;
+  }
+  document.title = TOOL.name + ' 路 瀹¤鏅鸿兘骞冲彴';
+  const cat = REG.categories.find(c => c.id === TOOL.category);
+  const color = CAT_COLOR[TOOL.category] || 'var(--primary-2)';
+  $('wbHead').style.setProperty('--cat', color);
+  $('wbHead').innerHTML =
+    '<span class="icon big">' + (TOOL.icon||'馃敡') + '</span>' +
+    '<div><h1>' + esc(TOOL.name) + '</h1><div class="sub">' + esc(cat ? cat.name + ' 鍒嗙被' : '缁煎悎杈呭姪') +
+    ' 路 ' + (needsFile(TOOL) ? '馃搸 鏀寔鏁版嵁鏂囦欢涓婁紶' : '馃挰 瀵硅瘽寮?) + '</div></div>' +
+    '<div class="right"><span class="icon">鈿?/span><span id="engineBadge">鎺㈡祴澶фā鍨嬧€?/span>' +
+    '<a class="enter" style="--cat:' + color + '" href="/">鈫?鍏ㄩ儴 Agent</a></div>';
+  $('info').innerHTML =
+    '<div><span class="k">璇存槑</span><span>' + esc(TOOL.description || '璋冪敤鏈?Agent 鐨勫垎鏋愭ā鏉夸笌澶фā鍨嬭兘鍔涳紝澶勭悊璇ュ満鏅换鍔°€?) + '</span></div>' +
+    ((TOOL.keywords||[]).length ? '<div><span class="k">鍏抽敭璇?/span><span>' + TOOL.keywords.map(esc).join('銆?) + '</span></div>' : '') +
+    '<div><span class="k">浼氳瘽</span><span>鏈〉闈㈢嫭绔嬩細璇濓紝鍒囨崲 Agent 浜掍笉骞叉壈</span></div>';
+  const sibs = REG.tools.filter(t => t.enabled && t.category === TOOL.category && t.id !== TOOL.id).slice(0, 8);
+  $('sibs').innerHTML = sibs.length
+    ? sibs.map(t => '<a class="sib" href="/agent.html?id=' + encodeURIComponent(t.id) + '"><span class="icon">' + (t.icon||'馃敡') + '</span>' + esc(t.name) + '</a>').join('')
+    : '<div class="sub">鍚岀被鏆傛棤鍏朵粬 Agent</div>';
+  const qs = (needsFile(TOOL) ? ['鎴戝凡涓婁紶鏁版嵁鏂囦欢锛屽紑濮嬪垎鏋?] : []).concat(
+    (TOOL.keywords||[]).slice(0,3).map(k => '鐢ㄣ€? + k + '銆嶅満鏅府鎴戝垎鏋?));
+  $('quick').innerHTML = qs.map(q => '<button>' + esc(q) + '</button>').join('');
+  $('quick').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { $('inp').value = b.textContent; send(); } });
+  addMsg('bot', '### ' + (TOOL.icon||'馃敡') + ' ' + esc(TOOL.name) + '\n\n' +
+    (TOOL.description || '鐙珛宸ヤ綔鍙板凡灏辩华銆?) +
+    (needsFile(TOOL) ? '\n\n> 馃搸 **鏈?Agent 鏀寔涓婁紶鏁版嵁鏂囦欢**锛氭妸 CSV/TXT 鎷栬繘杈撳叆鍖猴紝鎴栫偣 馃搸 閫夋嫨鏂囦欢锛涗笂浼犲悗鍏跺唴瀹逛細杩涘叆鍒嗘瀽涓婁笅鏂囥€? : '') +
+    '\n\n鐩存帴杈撳叆鎸囦护锛屾垨鐐逛笂鏂瑰揩鎹锋寚浠ゅ紑濮嬨€?);
+  probeLLM();
+}
+/* ---------- chat ---------- */
+const msgs = $('msgs');
+function addMsg(role, content, atts) {
+  const div = document.createElement('div');
+  div.className = 'chat-msg ' + role;
+  const attHtml = (atts||[]).map(a => '<span class="file-att">馃搫 ' + esc(a.name) + ' <span style="opacity:.7">' + a.kind + '</span></span>').join('');
+  div.innerHTML = '<div class="chat-avatar">' + (role==='user'?'鎴?:'AI') + '</div>' +
+    '<div class="chat-bubble">' + (role==='user' ? attHtml + '<p>' + esc(content).replace(/\n/g,'<br>') + '</p>' : md(content)) + '</div>';
+  msgs.appendChild(div); msgs.scrollTop = msgs.scrollHeight;
+  return div;
+}
+let LLM_ONLINE = false;
+async function probeLLM() {
+  const b = $('engineBadge'); if (!b) return;
+  try {
+    const r = await fetch('/api/chat', { method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ messages:[{role:'user',content:'ping'}] }) });
+    if (r.ok) { LLM_ONLINE = true; b.textContent='澶фā鍨嬪湪绾?; b.style.color='var(--green)'; } else throw 0;
+  } catch(e) { LLM_ONLINE = false; b.textContent='鏈湴妯℃澘锛堝ぇ妯″瀷鏈繛锛?; b.style.color='var(--amber)'; }
+}
+async function send() {
+  const v = $('inp').value.trim();
+  if (!v && !PEND.length) return;
+  const files = PEND.slice();
+  addMsg('user', v || '锛堜粎涓婁紶浜嗘枃浠讹級', files);
+  $('inp').value = '';
+  $('sendBtn').disabled = true;
+  try {
+    const history = [];
+    msgs.querySelectorAll('.chat-msg').forEach(m => {
+      const role = m.classList.contains('user') ? 'user' : 'assistant';
+      const txt = m.querySelector('.chat-bubble').innerText.trim();
+      if (txt) history.push({ role, content: txt.slice(0, 8000) });
+    });
+    const r = await fetch('/api/chat', { method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ messages: history.slice(-11), model: undefined,
+        tool: TOOL && TOOL.id!=='general' ? { name:TOOL.name, description:TOOL.description||'', reply:TOOL.reply||'' } : null,
+        files: files.map(f => ({ id:f.id, name:f.name })) }) });
+    const data = await r.json().catch(()=>({}));
+    if (!r.ok || !data.ok) throw new Error(data.error || ('HTTP ' + r.status));
+    addMsg('bot', data.text + '\n\n<p style="font-size:11px;color:var(--text-light);">馃 ' + esc(data.model||'') + '</p>');
+  } catch(e) {
+    addMsg('bot', (TOOL && TOOL.reply ? TOOL.reply : '锛堝姪鎵嬫殏涓嶅彲鐢級') +
+      '\n\n> 鈿狅笍 ' + esc(String(e.message||e)) + ' 鈥?澶фā鍨嬩笉鍙敤鏃跺洖閫€鍒版湰 Agent 鍐呯疆妯℃澘銆?);
+    $('engineBadge') && ($('engineBadge').textContent='鏈湴妯℃澘锛堝ぇ妯″瀷鏈繛锛?);
+  } finally { PEND = []; renderPend(); $('sendBtn').disabled = false; $('inp').focus(); }
+}
+
+/* ---------- uploads ---------- */
+function fmtSize(n){ return n>1048576 ? (n/1048576).toFixed(1)+'MB' : Math.max(1,Math.round(n/1024))+'KB'; }
+function renderPend() {
+  $('pend').innerHTML = PEND.map((f,i) =>
+    '<span class="fp">馃搫 <b>' + esc(f.name) + '</b><span class="sz">' + fmtSize(f.size) + ' 路 ' + f.kind + '</span>' +
+    '<button data-i="' + i + '" title="绉婚櫎">鉁?/button></span>').join('');
+  $('upList').innerHTML = PEND.length
+    ? PEND.map(f => '<div class="up-item"><span class="icon">馃搫</span><span class="nm">' + esc(f.name) + '</span>' +
+      '<span class="st' + (f.kind==='宸插瓨妗ｅ緟瑙ｆ瀽'?' hold':'') + '">' + f.kind + '</span></div>').join('')
+    : '<div class="sub">鏆傛棤涓婁紶鏂囦欢</div>';
+}
+$('pend').addEventListener('click', e => { const b=e.target.closest('button'); if(b){ PEND.splice(+b.dataset.i,1); renderPend(); } });
+async function upload(fileList) {
+  for (const f of fileList) {
+    if (f.size > 8*1048576) { dzState('err', f.name + ' 瓒呰繃 8MB锛屾湭涓婁紶'); continue; }
+    dzState('ok', '涓婁紶涓細' + f.name + ' 鈥?);
+    $('attachBtn').disabled = true;
+    try {
+      const buf = await f.arrayBuffer();
+      const r = await fetch('/api/upload?name=' + encodeURIComponent(f.name),
+        { method:'POST', headers:{'Content-Type':'application/octet-stream'}, body: buf });
+      const d = await r.json().catch(()=>({}));
+      if (!r.ok || !d.ok) throw new Error(d.error || ('HTTP ' + r.status));
+      PEND.push({ id:d.id, name:d.name, size:f.size, kind:d.kind });
+      renderPend(); dzState('ok', '鉁?宸叉帴鏀?' + d.name + '锛? + d.kind + '锛? + (d.note? ' 路 '+d.note : ''));
+    } catch(e) { dzState('err', '涓婁紶澶辫触锛? + esc(String(e.message||e))); }
+    finally { $('attachBtn').disabled = false; }
+  }
+}
+function dzState(cls, txt){ $('dz').className = 'dropzone' + (cls?' '+cls:''); $('dzTxt').textContent = txt; }
+$('dz').addEventListener('click', () => $('filePick').click());
+$('attachBtn').addEventListener('click', () => $('filePick').click());
+$('filePick').addEventListener('change', e => { upload(e.target.files); e.target.value=''; });
+['dragenter','dragover'].forEach(ev => $('dz').addEventListener(ev, e => { e.preventDefault(); $('dz').classList.add('over'); }));
+['dragleave','drop'].forEach(ev => $('dz').addEventListener(ev, e => { e.preventDefault(); $('dz').classList.remove('over'); }));
+$('dz').addEventListener('drop', e => upload(e.dataTransfer.files));
+document.addEventListener('dragover', e => e.preventDefault());
+document.addEventListener('drop', e => { e.preventDefault(); if (e.dataTransfer.files.length) upload(e.dataTransfer.files); });
+
+/* ---------- glue ---------- */
+$('sendBtn').addEventListener('click', send);
+$('inp').addEventListener('keydown', e => { if (e.key==='Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
+(function tick(){ const d=new Date();
+  $('clock').textContent = d.toLocaleDateString('zh-CN',{month:'2-digit',day:'2-digit',weekday:'short'}) + ' ' + d.toLocaleTimeString('zh-CN',{hour12:false});
+  setTimeout(tick,1000); })();
+boot();
+</script>
+</body>
+</html>
+
