@@ -305,6 +305,7 @@ function kbFooter(kbHits){
   return '<div class="kb-src"><b>📚 知识库引用</b><ul>' + items.join('') + '</ul></div>';
 }
 
+function localRuleReply(userText, tool) {
   const typing = addMsg('bot', '<p style="color:var(--text-light);">本地规则回复（大模型未连上）…</p>');
   setTimeout(() => {
     typing.querySelector('.chat-bubble').innerHTML = md(tool ? tool.reply : FALLBACK_REPLY);
