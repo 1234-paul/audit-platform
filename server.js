@@ -105,17 +105,17 @@ async function handleChat(req, res) {
       method: 'POST',
       headers: { 'x-api-key': LLM_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
       body: JSON.stringify({
-        model, max_tokens: 2000, system,
+        model, max_tokens: 8192, system,
         messages: messages.map(m => ({ role: m.role === 'user' ? 'user' : 'assistant', content: String(m.content || '').slice(0, 8000) }))
       }),
-      signal: AbortSignal.timeout(90000)
+      signal: AbortSignal.timeout(300000)
     });
     const data = await r.json().catch(() => ({}));
     if (!r.ok) return sendJSON(res, r.status, { error: (data && data.error && data.error.message) || ('upstream HTTP ' + r.status) });
     const text = (data.content || []).filter(b => b.type === 'text').map(b => b.text).join('\n') || '（模型未返回文本内容）';
     return sendJSON(res, 200, { ok: true, model, text, usage: data.usage || null, kb: kbHits });
   } catch (e) {
-    const msg = e.name === 'TimeoutError' ? '上游模型超时（90s）' : String(e.message || e);
+    const msg = e.name === 'TimeoutError' ? '上游模型超时（300s）' : String(e.message || e);
     return sendJSON(res, 502, { error: 'LLM upstream failed: ' + msg });
   }
 }
