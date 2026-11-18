@@ -1,4 +1,5 @@
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
+const kb = require('./kb');
 const root = process.platform === 'win32'
   ? path.resolve('C:/Users/HUAWEI/.openclaw/workspace/audit_platform')
   : __dirname;
@@ -71,7 +72,7 @@ async function handleChat(req, res) {
       + (payload.tool.description ? '说明：' + payload.tool.description + '。' : '')
       + (payload.tool.reply ? '该工具的既有分析模板如下，请在此基础上结合用户输入展开、不要原样照抄：\n' + String(payload.tool.reply).slice(0, 2000) : '');
   }
-  // ---- 附件上下文：文本/表格类注入内容；图片/PDF 明确告知已存档待视觉解析 ----
+  // ---- 附件上下文 ----
   const atts = Array.isArray(payload.files) ? payload.files.slice(0, 5) : [];
   for (const f of atts) {
     const m = loadUpload(f && f.id);
@@ -83,14 +84,28 @@ async function handleChat(req, res) {
     }
   }
 
+  // ---- 知识库检索（RAG）----
+  let kbHits = [];
+  if (payload.useKB !== false) {
+    const lastUser = [...messages].reverse().find(m => m.role === 'user');
+    const q = lastUser ? String(lastUser.content || '') : '';
+    if (q.trim()) {
+      try {
+        const ctx = kb.buildContext(q, { topK: payload.kbTopK || 4, maxChars: 6000 });
+        if (ctx.text) {
+          system += '\n\n【知识库检索结果（来自本单位审计知识库，优先依据以下内容作答，并在引用处标注来源文件名）】' + ctx.text;
+          kbHits = ctx.hits;
+        }
+      } catch (e) { console.warn('kb context failed:', e.message); }
+    }
+  }
+
   try {
     const r = await fetch(LLM_BASE.replace(/\/$/, '') + '/v1/messages', {
       method: 'POST',
       headers: { 'x-api-key': LLM_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
       body: JSON.stringify({
-        model,
-        max_tokens: 2000,
-        system,
+        model, max_tokens: 2000, system,
         messages: messages.map(m => ({ role: m.role === 'user' ? 'user' : 'assistant', content: String(m.content || '').slice(0, 8000) }))
       }),
       signal: AbortSignal.timeout(90000)
@@ -98,7 +113,7 @@ async function handleChat(req, res) {
     const data = await r.json().catch(() => ({}));
     if (!r.ok) return sendJSON(res, r.status, { error: (data && data.error && data.error.message) || ('upstream HTTP ' + r.status) });
     const text = (data.content || []).filter(b => b.type === 'text').map(b => b.text).join('\n') || '（模型未返回文本内容）';
-    return sendJSON(res, 200, { ok: true, model, text, usage: data.usage || null });
+    return sendJSON(res, 200, { ok: true, model, text, usage: data.usage || null, kb: kbHits });
   } catch (e) {
     const msg = e.name === 'TimeoutError' ? '上游模型超时（90s）' : String(e.message || e);
     return sendJSON(res, 502, { error: 'LLM upstream failed: ' + msg });
@@ -106,10 +121,12 @@ async function handleChat(req, res) {
 }
 
 http.createServer((req, res) => {
-  // ---- API: 文件上传（raw body，?name=原名）----
-  if (req.url.startsWith('/api/upload') && req.method === 'POST') {
+  const u = new URL(req.url, 'http://x');
+
+  // ---- 上传（对话附件）----
+  if (u.pathname === '/api/upload' && req.method === 'POST') {
     let name = 'file';
-    try { name = decodeURIComponent(new URL(req.url, 'http://x').searchParams.get('name') || 'file'); } catch (e) {}
+    try { name = decodeURIComponent(u.searchParams.get('name') || 'file'); } catch (e) {}
     const chunks = []; let total = 0;
     req.on('data', d => { total += d.length; if (total > 8 * 1048576) { req.destroy(); return; } chunks.push(d); });
     req.on('end', () => {
@@ -117,18 +134,17 @@ http.createServer((req, res) => {
         const meta = saveUpload(name, Buffer.concat(chunks));
         return sendJSON(res, 200, { ok: true, id: meta.id, name: meta.name, kind: meta.kind, size: meta.size,
           note: meta.kind === '文本已解析' ? '内容将随下一条消息进入模型上下文' : (meta.kind === '表格已登记' ? '建议另存为 CSV 以获得完整分析' : null) });
-      }
-      catch (e) { return sendJSON(res, 500, { error: String(e.message) }); }
+      } catch (e) { return sendJSON(res, 500, { error: String(e.message) }); }
     });
     return;
   }
 
-  // ---- API: 工具注册表读写 ----
-  if (req.url === '/api/tools' && req.method === 'GET') {
+  // ---- 工具注册表 ----
+  if (u.pathname === '/api/tools' && req.method === 'GET') {
     try { return sendJSON(res, 200, JSON.parse(fs.readFileSync(toolsFile, 'utf8'))); }
     catch (e) { return sendJSON(res, 500, { error: String(e.message) }); }
   }
-  if (req.url === '/api/tools' && (req.method === 'PUT' || req.method === 'POST')) {
+  if (u.pathname === '/api/tools' && (req.method === 'PUT' || req.method === 'POST')) {
     let body = '';
     req.on('data', d => { body += d; if (body.length > 2e6) req.destroy(); });
     req.on('end', () => {
@@ -148,18 +164,51 @@ http.createServer((req, res) => {
     return;
   }
 
-  // ---- API: 大模型对话 ----
-  if (req.url === '/api/chat' && req.method === 'POST') {
-    handleChat(req, res); return;
+  // ---- 对话 ----
+  if (u.pathname === '/api/chat' && req.method === 'POST') { handleChat(req, res); return; }
+
+  // ---- 知识库 ----
+  if (u.pathname === '/api/kb' && req.method === 'GET') {
+    const idx = kb.loadIndex();
+    const docs = idx.docs.slice().sort((a, b) => b.at - a.at);
+    return sendJSON(res, 200, { ok: true, stats: kb.stats(), docs });
+  }
+  if (u.pathname === '/api/kb/search' && req.method === 'GET') {
+    const q = u.searchParams.get('q') || '';
+    const topK = Number(u.searchParams.get('topK') || 8);
+    if (!q.trim()) return sendJSON(res, 400, { error: 'q required' });
+    const r = kb.search(q, { topK });
+    return sendJSON(res, 200, { ok: true, query: q, tokens: r.tokens, hits: r.hits });
+  }
+  if (u.pathname === '/api/kb/upload' && req.method === 'POST') {
+    const name = u.searchParams.get('name') || 'file';
+    const category = u.searchParams.get('category') || '未分类';
+    const tags = String(u.searchParams.get('tags') || '').split(/[,，\s]+/).filter(Boolean);
+    const title = u.searchParams.get('title') || '';
+    const chunks = []; let total = 0;
+    req.on('data', d => { total += d.length; if (total > 20 * 1048576) { req.destroy(); return; } chunks.push(d); });
+    req.on('end', () => {
+      try {
+        if (!chunks.length) return sendJSON(res, 400, { error: 'empty body' });
+        const rec = kb.addDocument(decodeURIComponent(name), Buffer.concat(chunks), { category, tags, title });
+        return sendJSON(res, 200, { ok: true, doc: rec });
+      } catch (e) { return sendJSON(res, 500, { error: String(e.message) }); }
+    });
+    return;
+  }
+  if (u.pathname === '/api/kb' && req.method === 'DELETE') {
+    const id = u.searchParams.get('id') || '';
+    const ok = kb.deleteDocument(id);
+    return sendJSON(res, ok ? 200 : 404, ok ? { ok: true } : { error: 'not found' });
   }
 
   // ---- 静态文件 ----
-  let p = decodeURIComponent(req.url.split('?')[0]);
+  let p = decodeURIComponent(u.pathname);
   if (p === '/') p = '/index.html';
-  p = path.resolve(root, '.' + p);
-  if (!p.startsWith(root) || !fs.existsSync(p) || !fs.statSync(p).isFile()) {
+  const fp = path.resolve(root, '.' + p);
+  if (!fp.startsWith(root) || !fs.existsSync(fp) || !fs.statSync(fp).isFile()) {
     res.writeHead(404); return res.end('not found');
   }
-  res.writeHead(200, { 'Content-Type': MIME[path.extname(p)] || 'application/octet-stream' });
-  fs.createReadStream(p).pipe(res);
+  res.writeHead(200, { 'Content-Type': MIME[path.extname(fp)] || 'application/octet-stream' });
+  fs.createReadStream(fp).pipe(res);
 }).listen(8777, () => console.log('up on 8777'));

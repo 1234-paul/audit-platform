@@ -1,3 +1,7 @@
-﻿*.png
-*.bak
 node_modules/
+*.bak
+render_check*.png
+shot_*.png
+tools_page.png
+uploads/
+kb/index.json

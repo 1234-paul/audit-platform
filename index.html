@@ -134,6 +134,10 @@ body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Mi
 .badge.mid { background:#fdf1dc; color:var(--amber); }
 .badge.low { background:#e0f4ea; color:var(--green); }
 .badge.done { background:#e8edf8; color:var(--primary-2); }
+.kb-src { margin-top:8px; border-top:1px dashed var(--border); padding-top:6px; font-size:11.5px; color:var(--text-light); }
+.kb-src b { color:var(--primary-2); font-weight:600; }
+.kb-src ul { margin:3px 0 0 16px; }
+.kb-src li { margin-bottom:1px; }
 </style>
 </head>
 <body>
@@ -150,7 +154,10 @@ body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Mi
     <div class="panel">
       <h3><span class="icon">🤖</span>审计 Agent 工具</h3>
       <div class="agent-tools" id="agentTools"><button class="agent-tool-btn" disabled>工具加载中…</button></div>
-      <a href="/tools.html" style="display:inline-flex;align-items:center;gap:5px;margin-top:10px;font-size:12px;color:var(--primary-2);text-decoration:none;"><span class="icon">🛠</span>管理工具库</a>
+      <div style="display:flex;gap:14px;margin-top:10px;">
+        <a href="/tools.html" style="display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--primary-2);text-decoration:none;"><span class="icon">🛠</span>管理工具库</a>
+        <a href="/kb.html" style="display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--primary-2);text-decoration:none;"><span class="icon">📚</span>知识库</a>
+      </div>
     </div>
     <div class="panel">
       <h3><span class="icon">⚡</span>快捷指令</h3>
@@ -178,7 +185,7 @@ body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Mi
     <div class="chat-box">
       <div class="chat-titlebar">
         <span><span class="icon">🧠</span> 审计智能助手</span>
-        <span class="right"><span class="icon">⚡</span>Agent 模式 · <span id="engineBadge">连接大模型…</span></span>
+        <span class="right"><a href="/kb.html" style="color:var(--primary-2);text-decoration:none;"><span class="icon">📚</span> 知识库</a> · <span class="icon">⚡</span>Agent 模式 · <span id="engineBadge">连接大模型…</span></span>
       </div>
       <div class="chat-messages" id="chatMessages"></div>
       <div class="chat-input-row">
@@ -287,7 +294,17 @@ async function probeLLM() {
   } catch (e) { LLM_ONLINE = false; badge.textContent = '本地规则（大模型未连）'; badge.style.color = 'var(--amber)'; }
 }
 
-function localRuleReply(userText, tool) {
+function kbFooter(kbHits){
+  if (!Array.isArray(kbHits) || !kbHits.length) return '';
+  const seen = new Set(); const items = [];
+  for (const h of kbHits) {
+    const key = h.docId + '#' + h.chunk;
+    if (seen.has(key)) continue; seen.add(key);
+    items.push('<li>《' + esc(h.title || h.name) + '》片段 ' + (h.chunk + 1) + '</li>');
+  }
+  return '<div class="kb-src"><b>📚 知识库引用</b><ul>' + items.join('') + '</ul></div>';
+}
+
   const typing = addMsg('bot', '<p style="color:var(--text-light);">本地规则回复（大模型未连上）…</p>');
   setTimeout(() => {
     typing.querySelector('.chat-bubble').innerHTML = md(tool ? tool.reply : FALLBACK_REPLY);
@@ -315,6 +332,7 @@ async function llmReply(userText, tool) {
     const data = await r.json().catch(() => ({}));
     if (!r.ok || !data.ok) throw new Error(data.error || ('HTTP ' + r.status));
     bubble.innerHTML = md(data.text) +
+      kbFooter(data.kb) +
       '<p style="font-size:11px;color:var(--text-light);margin-top:6px;">🤖 ' + esc(data.model) + '</p>';
   } catch (e) {
     LLM_ONLINE = false;

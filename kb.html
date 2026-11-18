@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>知识库 · 审计智能平台</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+:root { --bg:#f4f6fa; --card:#fff; --border:#e3e8ef; --text:#1f2937; --text-light:#6b7280;
+  --primary:#1a3c6e; --primary-2:#2d5aa0; --accent:#c41e3a; --green:#0e9f6e; --amber:#c27803;
+  --shadow:0 1px 3px rgba(16,42,67,.08); }
+body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  background:var(--bg); color:var(--text); line-height:1.6; }
+@keyframes fadeIn { from{opacity:0;transform:translateY(6px)} to{opacity:1;transform:none} }
+.header { background:var(--primary); color:#fff; padding:0 24px; height:56px; display:flex;
+  align-items:center; justify-content:space-between; position:sticky; top:0; z-index:100;
+  box-shadow:0 2px 8px rgba(16,42,67,.2); }
+.header .brand { display:flex; align-items:center; gap:10px; font-size:17px; font-weight:600; }
+.header .nav { display:flex; gap:16px; font-size:13px; }
+.header .nav a { color:#cfe0ff; text-decoration:none; }
+.header .nav a:hover, .header .nav a.on { color:#fff; }
+.wrap { max-width:1240px; margin:0 auto; padding:18px 24px 40px; }
+.panel { background:var(--card); border:1px solid var(--border); border-radius:12px;
+  box-shadow:var(--shadow); padding:16px; margin-bottom:14px; animation:fadeIn .3s ease; }
+.panel h3 { font-size:13.5px; color:var(--primary); font-weight:600; padding-bottom:9px;
+  margin-bottom:11px; border-bottom:1px solid #eef1f6; display:flex; align-items:center; gap:6px; }
+.stat-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:14px; }
+@media(max-width:820px){ .stat-grid{grid-template-columns:repeat(2,1fr)} }
+.stat { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:13px 15px;
+  box-shadow:var(--shadow); position:relative; overflow:hidden; }
+.stat::before { content:""; position:absolute; left:0; top:0; bottom:0; width:3px; background:var(--primary-2); }
+.stat:nth-child(2)::before{background:var(--green)} .stat:nth-child(3)::before{background:var(--amber)}
+.stat:nth-child(4)::before{background:var(--accent)}
+.stat .num { font-size:23px; font-weight:700; color:var(--primary); font-variant-numeric:tabular-nums; }
+.stat .lbl { font-size:12px; color:var(--text-light); }
+.two { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+@media(max-width:900px){ .two{grid-template-columns:1fr} }
+.dropzone { border:2px dashed #c7d3e6; border-radius:12px; background:#f8fafd; padding:26px 16px;
+  text-align:center; color:var(--text-light); font-size:13.5px; cursor:pointer; transition:all .15s; }
+.dropzone:hover, .dropzone.over { border-color:var(--primary-2); background:#eef4fc; color:var(--primary-2); }
+.dropzone .big { font-size:30px; display:block; margin-bottom:6px; }
+.dropzone.ok { border-color:var(--green); color:var(--green); background:#f2fbf7; }
+.dropzone.err { border-color:var(--accent); color:var(--accent); background:#fdf3f4; }
+.row { display:flex; gap:10px; margin-top:10px; flex-wrap:wrap; }
+.row .f { flex:1; min-width:140px; }
+.row label { display:block; font-size:11.5px; color:var(--text-light); margin-bottom:3px; }
+input[type=text], input[type=search], select { width:100%; border:1px solid var(--border); border-radius:8px;
+  padding:7px 10px; font-size:13px; font-family:inherit; outline:none; background:#fff; }
+input:focus, select:focus { border-color:var(--primary-2); box-shadow:0 0 0 3px rgba(45,90,160,.08); }
+.btn { border:1px solid var(--border); background:#fff; color:var(--text); border-radius:8px;
+  padding:7px 14px; font-size:13px; cursor:pointer; transition:all .15s; }
+.btn:hover { border-color:var(--primary-2); color:var(--primary-2); }
+.btn.primary { background:var(--primary); border-color:var(--primary); color:#fff; }
+.btn.primary:hover { background:var(--primary-2); color:#fff; }
+.btn.danger { color:var(--accent); } .btn.danger:hover { border-color:var(--accent); }
+.btn:disabled { opacity:.5; cursor:not-allowed; }
+.chips { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; }
+.chip { padding:4px 12px; border-radius:16px; border:1px solid var(--border); background:#fff;
+  font-size:12.5px; cursor:pointer; color:var(--text-light); }
+.chip.on { background:var(--primary); border-color:var(--primary); color:#fff; }
+.doc { border:1px solid var(--border); border-radius:10px; padding:11px 12px; margin-bottom:9px;
+  display:flex; gap:10px; align-items:flex-start; background:#fff; transition:border-color .15s; }
+.doc:hover { border-color:var(--primary-2); }
+.doc .ico { font-size:20px; flex-shrink:0; line-height:1.4; }
+.doc .bd { flex:1; min-width:0; }
+.doc .nm { font-size:13.5px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.doc .meta { font-size:11.5px; color:var(--text-light); margin-top:2px; }
+.doc .tags { margin-top:5px; display:flex; gap:5px; flex-wrap:wrap; }
+.tag { background:#eef2f8; color:var(--primary-2); border-radius:4px; padding:1px 7px; font-size:11px; }
+.tag.warn { background:#fdf1dc; color:var(--amber); }
+.hit { border-left:3px solid var(--primary-2); background:#f8fafd; border-radius:0 8px 8px 0;
+  padding:9px 12px; margin-bottom:9px; font-size:12.5px; }
+.hit .src { font-size:11.5px; color:var(--primary-2); font-weight:600; margin-bottom:3px; }
+.hit .txt { color:#334155; white-space:pre-wrap; max-height:120px; overflow:hidden; }
+.hit .sc { font-size:11px; color:var(--text-light); margin-top:4px; }
+.empty { text-align:center; color:var(--text-light); font-size:13px; padding:22px 0; }
+#status { font-size:12.5px; color:var(--text-light); min-height:20px; margin-top:8px; }
+#status.ok { color:var(--green); } #status.err { color:var(--accent); }
+</style>
+</head>
+<body>
+<header class="header">
+  <div class="brand">📚 知识库 <span style="font-weight:400;opacity:.7;font-size:13px;">Audit Knowledge Base</span></div>
+  <div class="nav">
+    <a href="/">主界面</a>
+    <a href="/tools.html">工具管理</a>
+    <a href="/kb.html" class="on">知识库</a>
+  </div>
+</header>
+
+<div class="wrap">
+  <div class="stat-grid">
+    <div class="stat"><div class="num" id="sDocs">0</div><div class="lbl">文档总数</div></div>
+    <div class="stat"><div class="num" id="sIndexed">0</div><div class="lbl">已建立索引</div></div>
+    <div class="stat"><div class="num" id="sChunks">0</div><div class="lbl">知识片段</div></div>
+    <div class="stat"><div class="num" id="sChars">0</div><div class="lbl">可检索字数</div></div>
+  </div>
+
+  <div class="two">
+    <div class="panel">
+      <h3>⬆️ 上传文档入库</h3>
+      <div class="dropzone" id="dz">
+        <span class="big">📄</span>
+        <span id="dzTxt">拖拽文件到此处，或点击选择（txt / md / csv / json / log / xml，≤20MB）</span>
+        <input type="file" id="fp" multiple hidden>
+      </div>
+      <div class="row">
+        <div class="f"><label>标题（可选，留空用文件名）</label><input type="text" id="fTitle" placeholder="如：招标投标法实施条例"></div>
+      </div>
+      <div class="row">
+        <div class="f"><label>分类</label>
+          <select id="fCat">
+            <option>法律法规</option><option>制度办法</option><option>审计方案</option>
+            <option>案例经验</option><option>数据字典</option><option>报告模板</option><option>未分类</option>
+          </select>
+        </div>
+        <div class="f"><label>标签（逗号分隔）</label><input type="text" id="fTags" placeholder="招标,拆单,限额"></div>
+      </div>
+      <div id="status">等待上传</div>
+    </div>
+
+    <div class="panel">
+      <h3>🔍 检索测试</h3>
+      <div class="row" style="margin-top:0;">
+        <div class="f"><input type="search" id="q" placeholder="输入问题，如：拆单规避招标如何定性"></div>
+        <button class="btn primary" id="qBtn" style="height:36px;">检索</button>
+      </div>
+      <div id="hits" style="margin-top:12px;"><div class="empty">输入关键词查看命中片段（这就是对话时会注入模型的内容）</div></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h3>📚 已入库文档 <span style="font-weight:400;font-size:12px;color:var(--text-light);" id="cnt"></span></h3>
+    <div class="chips" id="cats"></div>
+    <div class="row" style="margin-top:0;margin-bottom:10px;">
+      <div class="f"><input type="search" id="fq" placeholder="按文件名 / 标题 / 标签筛选"></div>
+      <button class="btn" id="reload">↺ 刷新</button>
+    </div>
+    <div id="docs"><div class="empty">加载中…</div></div>
+  </div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const fmtSize = n => n > 1048576 ? (n/1048576).toFixed(1)+'MB' : Math.max(1, Math.round(n/1024))+'KB';
+const fmtTime = t => { const d = new Date(t); return d.toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}); };
+const STATES = { ok:['已索引',''], 'need-convert':['需转 CSV','tag warn'], archived:['仅存档','tag warn'] };
+
+let ALL = [], ACTIVE_CAT = '全部';
+
+function setStatus(msg, cls) { const s = $('status'); s.textContent = msg; s.className = cls || ''; }
+
+async function loadDocs() {
+  try {
+    const r = await fetch('/api/kb');
+    const d = await r.json();
+    if (!r.ok || !d.ok) throw new Error(d.error || ('HTTP ' + r.status));
+    ALL = d.docs || [];
+    $('sDocs').textContent = d.stats.docs;
+    $('sIndexed').textContent = d.stats.indexed;
+    $('sChunks').textContent = d.stats.chunks;
+    $('sChars').textContent = d.stats.chars > 9999 ? (d.stats.chars/1000).toFixed(1)+'k' : d.stats.chars;
+    renderCats(); renderDocs();
+  } catch (e) {
+    $('docs').innerHTML = '<div class="empty">读取失败：' + esc(e.message) + '</div>';
+  }
+}
+
+function renderCats() {
+  const cats = ['全部', ...new Set(ALL.map(d => d.category || '未分类'))];
+  $('cats').innerHTML = cats.map(c => {
+    const n = c === '全部' ? ALL.length : ALL.filter(d => (d.category||'未分类') === c).length;
+    return '<button class="chip' + (ACTIVE_CAT===c?' on':'') + '" data-c="' + esc(c) + '">' + esc(c) + ' (' + n + ')</button>';
+  }).join('');
+  $('cats').querySelectorAll('.chip').forEach(b => b.onclick = () => { ACTIVE_CAT = b.dataset.c; renderCats(); renderDocs(); });
+}
+
+function renderDocs() {
+  const q = $('fq').value.trim().toLowerCase();
+  const list = ALL.filter(d => {
+    if (ACTIVE_CAT !== '全部' && (d.category||'未分类') !== ACTIVE_CAT) return false;
+    if (!q) return true;
+    return (d.name+' '+d.title+' '+(d.tags||[]).join(' ')).toLowerCase().includes(q);
+  });
+  $('cnt').textContent = '（' + list.length + ' / ' + ALL.length + '）';
+  if (!list.length) { $('docs').innerHTML = '<div class="empty">还没有文档，先在上面拖入一个 txt/csv 试试</div>'; return; }
+  $('docs').innerHTML = list.map(d => {
+    const st = STATES[d.state] || ['未知','tag warn'];
+    return '<div class="doc">' +
+      '<div class="ico">' + ({'.txt':'📃','.md':'📘','.csv':'📊','.json':'🧾','.log':'📋','.xml':'🗂'}[d.ext] || '📄') + '</div>' +
+      '<div class="bd">' +
+        '<div class="nm" title="' + esc(d.name) + '">' + esc(d.title || d.name) + '</div>' +
+        '<div class="meta">' + esc(d.category||'未分类') + ' · ' + fmtSize(d.size) + ' · ' + (d.chars||0) + ' 字 · '
+          + (d.chunkCount||0) + ' 片段 · ' + fmtTime(d.at) + '</div>' +
+        '<div class="tags"><span class="tag ' + st[1] + '">' + st[0] + '</span>' +
+          (d.tags||[]).map(t => '<span class="tag">' + esc(t) + '</span>').join('') +
+          (d.note ? '<span class="tag warn">' + esc(d.note) + '</span>' : '') +
+        '</div>' +
+      '</div>' +
+      '<button class="btn danger" data-del="' + d.id + '">删除</button>' +
+    '</div>';
+  }).join('');
+  $('docs').querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
+    if (!confirm('从知识库删除该文档？原文件也会移除。')) return;
+    const r = await fetch('/api/kb?id=' + encodeURIComponent(b.dataset.del), { method: 'DELETE' });
+    if (r.ok) { setStatus('已删除', 'ok'); loadDocs(); } else setStatus('删除失败', 'err');
+  });
+}
+
+/* ---- 上传 ---- */
+async function uploadFiles(files) {
+  if (!files || !files.length) return;
+  const cat = $('fCat').value, tags = $('fTags').value.trim(), title = $('fTitle').value.trim();
+  for (const f of files) {
+    if (f.size > 20*1048576) { setStatus(f.name + ' 超过 20MB，跳过', 'err'); continue; }
+    setStatus('上传中：' + f.name + ' …');
+    $('dz').className = 'dropzone';
+    try {
+      const buf = await f.arrayBuffer();
+      const qs = new URLSearchParams({ name: f.name, category: cat, tags, title });
+      const r = await fetch('/api/kb/upload?' + qs.toString(),
+        { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: buf });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.ok) throw new Error(d.error || ('HTTP ' + r.status));
+      const doc = d.doc;
+      const okIdx = doc.state === 'ok';
+      $('dz').className = 'dropzone ' + (okIdx ? 'ok' : 'err');
+      setStatus('✅ ' + doc.name + ' — ' + (okIdx ? ('已切片 ' + doc.chunkCount + ' 段，可检索') : (doc.note || '未建立索引')), okIdx ? 'ok' : 'err');
+    } catch (e) {
+      $('dz').className = 'dropzone err';
+      setStatus('上传失败：' + e.message, 'err');
+    }
+  }
+  loadDocs();
+}
+
+$('dz').onclick = () => $('fp').click();
+$('fp').onchange = e => { uploadFiles(e.target.files); e.target.value = ''; };
+['dragenter','dragover'].forEach(ev => $('dz').addEventListener(ev, e => { e.preventDefault(); $('dz').classList.add('over'); }));
+['dragleave','drop'].forEach(ev => $('dz').addEventListener(ev, e => { e.preventDefault(); $('dz').classList.remove('over'); }));
+$('dz').addEventListener('drop', e => uploadFiles(e.dataTransfer.files));
+document.addEventListener('dragover', e => e.preventDefault());
+document.addEventListener('drop', e => { e.preventDefault(); if (e.dataTransfer.files.length) uploadFiles(e.dataTransfer.files); });
+
+/* ---- 检索 ---- */
+async function doSearch() {
+  const q = $('q').value.trim();
+  if (!q) return;
+  $('hits').innerHTML = '<div class="empty">检索中…</div>';
+  try {
+    const r = await fetch('/api/kb/search?q=' + encodeURIComponent(q) + '&topK=6');
+    const d = await r.json();
+    if (!r.ok || !d.ok) throw new Error(d.error || ('HTTP ' + r.status));
+    if (!d.hits.length) {
+      $('hits').innerHTML = '<div class="empty">没有命中。试试更短的关键词，或先上传相关文档。</div>';
+      return;
+    }
+    $('hits').innerHTML = d.hits.map(h =>
+      '<div class="hit"><div class="src">📖 ' + esc(h.title) + ' · 片段 ' + (h.chunk+1) + ' · ' + esc(h.category||'') + '</div>' +
+      '<div class="txt">' + esc(h.text.slice(0, 260)) + (h.text.length > 260 ? '…' : '') + '</div>' +
+      '<div class="sc">相关度 ' + h.score + ' · 命中词 ' + (d.tokens||[]).slice(0,6).join(' / ') + '</div></div>').join('');
+  } catch (e) { $('hits').innerHTML = '<div class="empty">检索失败：' + esc(e.message) + '</div>'; }
+}
+$('qBtn').onclick = doSearch;
+$('q').addEventListener('keydown', e => { if (e.key === 'Enter') doSearch(); });
+$('fq').oninput = renderDocs;
+$('reload').onclick = loadDocs;
+loadDocs();
+</script>
+</body>
+</html>
