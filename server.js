@@ -21,7 +21,6 @@ function loadArchitecture() {
   catch (e) { return null; }
 }
 const scenarioRunner = require('./scenario-runner');
-const customAgents = require('./custom-agents');
 const workflows = require('./workflows');
 const graphCompile = require('./graph-compile');
 const compParamsFile = require('path').join(__dirname, 'component-params.json');
@@ -149,23 +148,7 @@ async function handleChat(req, res) {
 
   /* ---- 场景编排执行（三层架构的 L2 落地）---- */
   let scenarioRun = null;
-  /* 自定义 Agent 优先：把 steps 映射成临时场景 */
   let effScenario = null;
-  if (payload.agentId) {
-    const ag = customAgents.get(payload.agentId);
-    if (ag && ag.enabled !== false) {
-      effScenario = {
-        id: ag.id, name: ag.name, goal: ag.goal,
-        components: (ag.steps || []).map(s => s.component),
-        outputs: ['按自定义链路输出'],
-        customParams: (ag.steps || []).reduce((m, s) => {
-          m[s.component] = Object.assign({}, m[s.component] || {}, s.params || {});
-          return m;
-        }, {}),
-        systemPrompt: ag.systemPrompt,
-      };
-    }
-  }
   if (payload.scenarioId) {
     const archData = loadArchitecture();
     const sc = archData && (archData.scenarios || []).find(s => s.id === payload.scenarioId);
@@ -535,43 +518,7 @@ http.createServer((req, res) => {
   }
 
   // ---- 自定义智能体 CRUD ----
-  if (u.pathname === '/api/agents' && req.method === 'GET') {
-    const oneId = u.searchParams.get('id');
-    if (oneId) {
-      const a = customAgents.get(oneId);
-      return sendJSON(res, a ? 200 : 404, a ? { ok: true, agent: a } : { error: 'not found' });
-    }
-    const pf = u.searchParams.get('platform');
-    let list = customAgents.list();
-    if (pf) list = list.filter(a => a.platform === pf);
-    return sendJSON(res, 200, { ok: true, agents: list });
-  }
 
-  if (u.pathname === '/api/agents' && (req.method === 'POST' || req.method === 'PUT' || req.method === 'DELETE')) {
-    (async () => {
-      try {
-        if (req.method === 'DELETE') {
-          const id = u.searchParams.get('id') || '';
-          const ok = customAgents.remove(id);
-          return sendJSON(res, ok ? 200 : 404, ok ? { ok: true } : { error: 'not found' });
-        }
-        const body = JSON.parse(await readBody(req, 1e6));
-        if (body.action === 'duplicate') {
-          const a = customAgents.duplicate(body.id);
-          return sendJSON(res, a ? 200 : 404, a ? { ok: true, agent: a } : { error: 'not found' });
-        }
-        if (req.method === 'PUT' || body.id) {
-          const a = customAgents.update(body.id, body);
-          return sendJSON(res, a ? 200 : 404, a ? { ok: true, agent: a } : { error: 'not found' });
-        }
-        const a = customAgents.create(body);
-        return sendJSON(res, 200, { ok: true, agent: a });
-      } catch (e) {
-        return sendJSON(res, 400, { error: String(e.message || e) });
-      }
-    })();
-    return;
-  }
 
   if (u.pathname === '/api/architecture' && req.method === 'GET') {
     const arch = loadArchitecture();

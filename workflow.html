@@ -144,6 +144,25 @@ svg#wires { position:absolute; left:0; top:0; width:1px; height:1px; overflow:vi
 .rtext { margin-top:10px; padding-top:10px; border-top:1px solid #eef1f6; line-height:1.75;
   white-space:pre-wrap; font-size:12.5px; }
 
+/* 工作流库下拉 */
+.libpanel { position:fixed; top:54px; left:50%; transform:translateX(-50%) translateY(-8px);
+  width:min(560px,92vw); max-height:64vh; background:#fff; border:1px solid var(--border);
+  border-radius:12px; box-shadow:0 12px 36px rgba(16,42,67,.2); z-index:120; opacity:0;
+  pointer-events:none; transition:all .18s; display:flex; flex-direction:column; }
+.libpanel.on { opacity:1; transform:translateX(-50%) translateY(0); pointer-events:auto; }
+.libpanel .lh { padding:11px 15px; border-bottom:1px solid #eef1f6; display:flex;
+  justify-content:space-between; align-items:center; font-size:13px; font-weight:600; color:var(--primary); }
+.libpanel .lb { overflow-y:auto; padding:8px; }
+.wfitem { display:flex; align-items:center; gap:9px; padding:9px 11px; border-radius:8px;
+  cursor:pointer; font-size:12.5px; transition:background .13s; }
+.wfitem:hover { background:#f2f6fd; }
+.wfitem .nm { flex:1; font-weight:500; }
+.wfitem .meta { font-size:11px; color:var(--text-light); }
+.wfitem .del { border:none; background:none; color:#c3ceda; cursor:pointer; font-size:13px;
+  padding:2px 6px; border-radius:5px; }
+.wfitem .del:hover { background:#fdeef0; color:var(--accent); }
+.libempty { padding:22px; text-align:center; color:var(--text-light); font-size:12.5px; }
+
 .toast { position:fixed; bottom:44px; left:50%; transform:translateX(-50%); background:#1f2937;
   color:#fff; padding:9px 18px; border-radius:8px; font-size:12.5px; opacity:0; transition:opacity .25s;
   z-index:300; pointer-events:none; max-width:70vw; }
@@ -157,6 +176,8 @@ svg#wires { position:absolute; left:0; top:0; width:1px; height:1px; overflow:vi
   <div class="brand">🔀 智能体工作流</div>
   <input class="wfname" id="wfName" placeholder="未命名工作流">
   <div class="spacer"></div>
+  <button class="tbtn" id="btnLib">📁 工作流<span id="libCount"></span></button>
+  <button class="tbtn" id="btnQuick">⚡ 快速线性</button>
   <button class="tbtn" id="btnFromScenario">📋 从模板导入</button>
   <button class="tbtn" id="btnFit">⤢ 适应画布</button>
   <button class="tbtn" id="btnValidate">✓ 校验</button>
@@ -212,6 +233,15 @@ svg#wires { position:absolute; left:0; top:0; width:1px; height:1px; overflow:vi
       id="runClose">收起</button>
   </div>
   <div class="rb" id="runBody"></div>
+</div>
+
+<div class="libpanel" id="libPanel">
+  <div class="lh"><span>工作流库</span>
+    <span style="font-weight:400;font-size:11.5px;color:var(--text-light)">
+      <a href="#" id="libNew" style="color:var(--primary-2);text-decoration:none">+ 新建空画布</a>
+    </span>
+  </div>
+  <div class="lb" id="libList"></div>
 </div>
 
 <div class="ctxmenu" id="ctxMenu">
@@ -978,6 +1008,120 @@ function exportGraph() {
     edges: EDGES.map(e => ({ from: e.from, to: e.to })),
   };
 }
+
+
+/* ================= 工作流库 ================= */
+let LIB = [];
+
+async function loadLib() {
+  const d = await fetch('/api/workflows').then(r => r.json()).catch(() => ({ workflows: [] }));
+  LIB = d.workflows || [];
+  $('libCount').textContent = LIB.length ? ' ' + LIB.length : '';
+  $('libList').innerHTML = LIB.length
+    ? LIB.map(w =>
+        '<div class="wfitem" data-wid="' + esc(w.id) + '">'
+        + '<span style="font-size:14px">' + (w.icon || '🔀') + '</span>'
+        + '<span class="nm">' + esc(w.name) + '</span>'
+        + '<span class="meta">' + w.nodes + ' 节点 · ' + w.edges + ' 线</span>'
+        + '<button class="del" data-del="' + esc(w.id) + '">✕</button>'
+        + '</div>').join('')
+    : '<div class="libempty">还没有保存的工作流<br>在画布上搭好后点「💾 保存」</div>';
+
+  $('libList').querySelectorAll('.wfitem').forEach(el => {
+    el.onclick = async e => {
+      if (e.target.closest('[data-del]')) return;
+      await openWorkflow(el.dataset.wid);
+    };
+  });
+  $('libList').querySelectorAll('[data-del]').forEach(b => {
+    b.onclick = async e => {
+      e.stopPropagation();
+      if (!confirm('删除这个工作流？')) return;
+      await fetch('/api/workflows?id=' + encodeURIComponent(b.dataset.del), { method: 'DELETE' });
+      if (EDIT_ID === b.dataset.del) resetCanvas();
+      await loadLib();
+      toast('已删除');
+    };
+  });
+}
+
+async function openWorkflow(id) {
+  const d = await fetch('/api/workflows?id=' + encodeURIComponent(id)).then(r => r.json()).catch(() => null);
+  if (!d || !d.workflow) { toast('无法加载', true); return; }
+  const w = d.workflow;
+  EDIT_ID = w.id;
+  $('wfName').value = w.name;
+  NODES = (w.graph.nodes || []).map(n => ({ ...n, params: JSON.parse(JSON.stringify(n.params || {})) }));
+  EDGES = (w.graph.edges || []).map(e => ({ ...e }));
+  /* 重新计算 seq，避免新节点 id 冲突 */
+  seq = NODES.reduce((m, n) => {
+    const mt = /^n(\d+)_/.exec(n.id);
+    return Math.max(m, mt ? +mt[1] : 0);
+  }, 0);
+  SEL = null;
+  $('inspector').classList.remove('on');
+  $('libPanel').classList.remove('on');
+  $('runPanel').classList.remove('on');
+  renderAll();
+  $('btnFit').click();
+  toast('已打开：' + w.name);
+}
+
+function resetCanvas() {
+  EDIT_ID = null;
+  $('wfName').value = '';
+  NODES = []; EDGES = []; SEL = null; seq = 0;
+  addNode('start', 90, 220);
+  addNode('output', 620, 220);
+  renderAll();
+}
+
+$('btnLib').onclick = async e => {
+  e.stopPropagation();
+  const on = $('libPanel').classList.toggle('on');
+  if (on) await loadLib();
+};
+document.addEventListener('click', e => {
+  if (!e.target.closest('#libPanel') && !e.target.closest('#btnLib')) $('libPanel').classList.remove('on');
+});
+
+$('libNew').onclick = e => {
+  e.preventDefault();
+  $('libPanel').classList.remove('on');
+  if (NODES.length > 2 && !confirm('当前画布有内容，确定新建？')) return;
+  resetCanvas();
+  toast('已新建空画布');
+};
+
+/* ================= 快速线性 ================= */
+$('btnQuick').onclick = async () => {
+  const items = COMPS_LIST.filter(c => c.executable);
+  const list = items.map((c, i) => (i + 1) + '. ' + c.name).join('\n');
+  const pick = prompt('输入要串联的组件序号（逗号分隔，按执行顺序）：\n\n' + list, '1,7');
+  if (!pick) return;
+  const idxs = pick.split(/[,，\s]+/).map(s => parseInt(s, 10) - 1).filter(i => i >= 0 && i < items.length);
+  if (!idxs.length) { toast('序号无效', true); return; }
+
+  if (NODES.length > 2 && !confirm('当前画布有内容，确定覆盖？')) return;
+  NODES = []; EDGES = []; SEL = null; seq = 0;
+  EDIT_ID = null;
+
+  let x = 90;
+  const s = addNode('start', x, 240); x += 220;
+  let prev = s.id + ':out';
+  for (const i of idxs) {
+    const n = addNode('component', x, 240, items[i].id);
+    EDGES.push({ from: prev, to: n.id + ':in' });
+    prev = n.id + ':out';
+    x += 220;
+  }
+  const o = addNode('output', x, 240);
+  EDGES.push({ from: prev, to: o.id + ':in' });
+  $('wfName').value = idxs.map(i => items[i].name).join(' → ').slice(0, 30);
+  renderAll();
+  $('btnFit').click();
+  toast('已生成线性流程，可继续拖动调整');
+};
 
 boot();
 </script>
