@@ -9,11 +9,13 @@ if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
 
 const TEXT_EXT = new Set(['.txt','.csv','.tsv','.json','.log','.md','.xml']);
 const SHEET_EXT = new Set(['.xlsx','.xls']);
-const HOLD_EXT = new Set(['.pdf','.png','.jpg','.jpeg','.bmp','.gif','.tif','.tiff','.zip','.rar','.7z','.doc','.docx','.ofd']);
+const DOC_EXT = new Set(['.doc','.docx']);
+const PDF_EXT = new Set(['.pdf']);
+const HOLD_EXT = new Set(['.png','.jpg','.jpeg','.bmp','.gif','.tif','.tiff','.zip','.rar','.7z','.ofd']);
 
 function uploadKind(ext) {
   if (TEXT_EXT.has(ext)) return '文本已解析';
-  if (SHEET_EXT.has(ext)) return '表格已登记';
+  if (SHEET_EXT.has(ext) || DOC_EXT.has(ext) || PDF_EXT.has(ext)) return '文本已解析';
   return '已存档待解析';
 }
 function saveUpload(name, buf) {
@@ -23,10 +25,20 @@ function saveUpload(name, buf) {
   const dataPath = path.join(uploadsDir, id + '__' + safe);
   fs.writeFileSync(dataPath, buf);
   const kind = uploadKind(ext);
-  let text = '';
-  if (kind === '文本已解析') text = buf.toString('utf8').replace(/\u0000/g, '');
-  const meta = { id, name: safe, ext, kind, size: buf.length, text: text.slice(0, 60000), at: Date.now() };
+  const meta = { id, name: safe, ext, kind, size: buf.length, text: '', at: Date.now() };
   fs.writeFileSync(path.join(uploadsDir, id + '.meta.json'), JSON.stringify(meta), 'utf8');
+  return { meta, buf };
+}
+async function extractForChat(meta, buf) {
+  try {
+    const r = await kb.extractText(meta.name, buf);
+    if (r && r.text) meta.text = r.text.slice(0, 60000);
+    else if (r && r.error) { meta.kind = '已存档待解析'; meta.note = r.error; }
+  } catch (e) {
+    meta.kind = '已存档待解析';
+    meta.note = String(e.message || e);
+  }
+  fs.writeFileSync(path.join(uploadsDir, meta.id + '.meta.json'), JSON.stringify(meta), 'utf8');
   return meta;
 }
 function loadUpload(id) {
@@ -127,14 +139,30 @@ http.createServer((req, res) => {
   if (u.pathname === '/api/upload' && req.method === 'POST') {
     let name = 'file';
     try { name = decodeURIComponent(u.searchParams.get('name') || 'file'); } catch (e) {}
-    const chunks = []; let total = 0;
-    req.on('data', d => { total += d.length; if (total > 8 * 1048576) { req.destroy(); return; } chunks.push(d); });
+    const chunks = []; let total = 0; let aborted = false;
+    req.on('data', d => {
+      if (aborted) return;
+      total += d.length;
+      if (total > 8 * 1048576) {
+        aborted = true;
+        chunks.length = 0;
+        try { sendJSON(res, 413, { error: '附件超过 8MB 上限' }); } catch (e) { /* ignore */ }
+        req.destroy();
+        return;
+      }
+      chunks.push(d);
+    });
     req.on('end', () => {
-      try {
-        const meta = saveUpload(name, Buffer.concat(chunks));
-        return sendJSON(res, 200, { ok: true, id: meta.id, name: meta.name, kind: meta.kind, size: meta.size,
-          note: meta.kind === '文本已解析' ? '内容将随下一条消息进入模型上下文' : (meta.kind === '表格已登记' ? '建议另存为 CSV 以获得完整分析' : null) });
-      } catch (e) { return sendJSON(res, 500, { error: String(e.message) }); }
+      if (aborted) return;
+      (async () => {
+        try {
+          const { meta, buf } = saveUpload(name, Buffer.concat(chunks));
+          await extractForChat(meta, buf);
+          return sendJSON(res, 200, { ok: true, id: meta.id, name: meta.name, kind: meta.kind, size: meta.size,
+            note: meta.kind === '文本已解析' ? '内容将随下一条消息进入模型上下文'
+              : (meta.note || null) });
+        } catch (e) { return sendJSON(res, 500, { error: String(e.message) }); }
+      })();
     });
     return;
   }
@@ -185,14 +213,28 @@ http.createServer((req, res) => {
     const category = u.searchParams.get('category') || '未分类';
     const tags = String(u.searchParams.get('tags') || '').split(/[,，\s]+/).filter(Boolean);
     const title = u.searchParams.get('title') || '';
-    const chunks = []; let total = 0;
-    req.on('data', d => { total += d.length; if (total > 20 * 1048576) { req.destroy(); return; } chunks.push(d); });
+    const chunks = []; let total = 0; let aborted = false;
+    req.on('data', d => {
+      if (aborted) return;
+      total += d.length;
+      if (total > 20 * 1048576) {
+        aborted = true;
+        chunks.length = 0;
+        try { sendJSON(res, 413, { error: '文件超过 20MB 上限，请拆分后再上传' }); } catch (e) { /* ignore */ }
+        req.destroy();
+        return;
+      }
+      chunks.push(d);
+    });
     req.on('end', () => {
-      try {
-        if (!chunks.length) return sendJSON(res, 400, { error: 'empty body' });
-        const rec = kb.addDocument(decodeURIComponent(name), Buffer.concat(chunks), { category, tags, title });
-        return sendJSON(res, 200, { ok: true, doc: rec });
-      } catch (e) { return sendJSON(res, 500, { error: String(e.message) }); }
+      if (aborted) return;
+      (async () => {
+        try {
+          if (!chunks.length) return sendJSON(res, 400, { error: 'empty body' });
+          const rec = await kb.addDocument(decodeURIComponent(name), Buffer.concat(chunks), { category, tags, title });
+          return sendJSON(res, 200, { ok: true, doc: rec });
+        } catch (e) { return sendJSON(res, 500, { error: String(e.message) }); }
+      })();
     });
     return;
   }

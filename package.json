@@ -1,0 +1,15 @@
+{
+  "name": "audit-platform",
+  "version": "1.0.0",
+  "private": true,
+  "description": "审计智能平台：工具工作台 + 本地知识库 RAG",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "pdf-parse": "^1.1.1",
+    "word-extractor": "^1.0.4",
+    "xlsx": "^0.18.5"
+  }
+}

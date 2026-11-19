@@ -1,7 +1,82 @@
-/* 知识库模块：文档解析 → 切片 → 倒排索引 → 关键词检索（纯本地，无外部依赖） */
+/* 知识库模块：文档解析 → 切片 → 倒排索引 → 关键词检索（纯本地运行时，无外部 API） */
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+
+/* ---------------- 可选解析器（缺失时优雅降级） ---------------- */
+let XLSX = null, WordExtractor = null, pdfParse = null;
+try { XLSX = require('xlsx'); } catch (e) { /* 未安装 */ }
+try { WordExtractor = require('word-extractor'); } catch (e) { /* 未安装 */ }
+try { pdfParse = require('pdf-parse'); } catch (e) { /* 未安装 */ }
+
+/* ---------- Excel：所有工作表按行转成「表名 | 单元格 | 单元格」文本 ---------- */
+function extractXlsx(buf) {
+  if (!XLSX) return { error: '缺少 xlsx 依赖，请运行 npm install' };
+  let wb;
+  try { wb = XLSX.read(buf, { type: 'buffer', cellDates: true }); }
+  catch (e) { return { error: 'Excel 解析失败：' + e.message }; }
+  const parts = [];
+  for (const name of wb.SheetNames) {
+    const ws = wb.Sheets[name];
+    if (!ws) continue;
+    const rows = XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, defval: '' });
+    if (!rows.length) continue;
+    const lines = rows
+      .map(r => (r || []).map(c => String(c == null ? '' : c).trim()).filter(Boolean))
+      .filter(r => r.length)
+      .map(r => r.join(' | '));
+    if (lines.length) parts.push('【工作表：' + name + '】\n' + lines.join('\n'));
+  }
+  return { text: parts.join('\n\n') };
+}
+
+/* ---------- Word：.docx 与老式 .doc 都能读 ---------- */
+async function extractWord(buf, ext) {
+  if (!WordExtractor) return { error: '缺少 word-extractor 依赖，请运行 npm install' };
+  const tmp = path.join(KB_DIR, '.tmp-' + crypto.randomBytes(6).toString('hex') + (ext || '.docx'));
+  try {
+    fs.writeFileSync(tmp, buf);
+    const extractor = new WordExtractor();
+    const doc = await extractor.extract(tmp);
+    const body = doc.getBody() || '';
+    const parts = [body];
+    // 表格与页眉页脚也尽量收进来
+    for (const [label, fn] of [['页眉', 'getHeaders'], ['页脚', 'getFooters'], ['脚注', 'getFootnotes']]) {
+      try {
+        const v = typeof doc[fn] === 'function' ? doc[fn](true) : '';
+        if (v && String(v).trim()) parts.push('【' + label + '】\n' + String(v).trim());
+      } catch (e) { /* 忽略 */ }
+    }
+    return { text: parts.filter(Boolean).join('\n\n') };
+  } catch (e) {
+    return { error: 'Word 解析失败：' + e.message };
+  } finally {
+    try { fs.unlinkSync(tmp); } catch (e) { /* 忽略 */ }
+  }
+}
+
+/* ---------- PDF：逐页文本 ---------- */
+async function extractPdf(buf) {
+  if (!pdfParse) return { error: '缺少 pdf-parse 依赖，请运行 npm install' };
+  try {
+    const data = await pdfParse(buf);
+    const text = String(data.text || '').replace(/\r\n/g, '\n');
+    const pages = data.numpages;
+    if (!text.trim()) {
+      /* 区分「空白页」与「扫描件」：无字体对象而有图片，基本是扫描件 */
+      const head = buf.slice(0, Math.min(buf.length, 4 * 1048576)).toString('latin1');
+      const fontCount = (head.match(/\/Font/g) || []).length;
+      const imageCount = (head.match(/\/Image/g) || []).length;
+      if (!fontCount && imageCount) {
+        return { error: '这是扫描版 PDF（' + pages + ' 页，图片无文字层），文本解析无法提取，需先 OCR 成可检索文本' };
+      }
+      return { error: 'PDF 无可提取文本（共 ' + pages + ' 页）' };
+    }
+    return { text, pages };
+  } catch (e) {
+    return { error: 'PDF 解析失败：' + e.message };
+  }
+}
 
 const KB_DIR = path.join(__dirname, 'kb');
 const DOC_DIR = path.join(KB_DIR, 'docs');
@@ -10,7 +85,9 @@ for (const d of [KB_DIR, DOC_DIR]) if (!fs.existsSync(d)) fs.mkdirSync(d, { recu
 
 const TEXT_EXT = new Set(['.txt', '.md', '.csv', '.tsv', '.json', '.log', '.xml', '.html', '.htm', '.yml', '.yaml']);
 const SHEET_EXT = new Set(['.xlsx', '.xls']);
-const BINARY_EXT = new Set(['.pdf', '.png', '.jpg', '.jpeg', '.bmp', '.gif', '.tif', '.tiff', '.zip', '.rar', '.7z', '.doc', '.docx', '.ofd']);
+const WORD_EXT = new Set(['.doc', '.docx']);
+const PDF_EXT = new Set(['.pdf']);
+const BINARY_EXT = new Set(['.png', '.jpg', '.jpeg', '.bmp', '.gif', '.tif', '.tiff', '.zip', '.rar', '.7z', '.ofd']);
 
 /* ---------------- 索引 ---------------- */
 function loadIndex() {
@@ -61,7 +138,7 @@ function chunkText(text, size = 700, overlap = 80) {
 }
 
 /* ---------------- 写入 / 删除 ---------------- */
-function addDocument(name, buf, opts = {}) {
+async function addDocument(name, buf, opts = {}) {
   const safe = String(name || 'file').replace(/[\\/:*?"<>|]/g, '_').slice(0, 120) || 'file';
   const ext = path.extname(safe).toLowerCase();
   const id = crypto.randomBytes(8).toString('hex');
@@ -70,15 +147,25 @@ function addDocument(name, buf, opts = {}) {
   let text = '';
   let state = 'ok';
   let note = '';
+  let pages;
+
   if (TEXT_EXT.has(ext)) {
     text = buf.toString('utf8');
   } else if (SHEET_EXT.has(ext)) {
-    state = 'need-convert';
-    note = 'Excel 表格未内置解析器，请另存为 CSV 后重新上传';
+    const r = extractXlsx(buf);
+    if (r.error) { state = 'archived'; note = r.error; }
+    else text = r.text;
+  } else if (WORD_EXT.has(ext)) {
+    const r = await extractWord(buf, ext);
+    if (r.error) { state = 'archived'; note = r.error; }
+    else text = r.text;
+  } else if (PDF_EXT.has(ext)) {
+    const r = await extractPdf(buf);
+    if (r.error) { state = 'archived'; note = r.error; }
+    else { text = r.text; pages = r.pages; }
   } else if (BINARY_EXT.has(ext)) {
     state = 'archived';
-    note = ext === '.pdf' ? 'PDF 未内置文本提取，请转为 TXT 后上传以进入检索'
-      : '该格式无法直接提取文本，仅存档';
+    note = '该格式无法直接提取文本，仅存档';
   } else {
     text = buf.toString('utf8').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, '');
     if (!text.trim()) { state = 'archived'; note = '未能识别为文本内容'; }
@@ -98,6 +185,7 @@ function addDocument(name, buf, opts = {}) {
     chunkCount: chunks.length,
     at: Date.now(),
   };
+  if (pages) record.pages = pages;
   idx.docs.push(record);
 
   /* 切片 + 词频 */
@@ -195,4 +283,15 @@ function stats() {
   };
 }
 
-module.exports = { addDocument, deleteDocument, search, buildContext, stats, loadIndex, KB_DIR, DOC_DIR, chunkText, tokenize };
+/* 统一入口：根据扩展名提取纯文本（供知识库与对话附件复用） */
+async function extractText(name, buf) {
+  const ext = path.extname(String(name || '')).toLowerCase();
+  if (TEXT_EXT.has(ext)) return { text: buf.toString('utf8') };
+  if (SHEET_EXT.has(ext)) return extractXlsx(buf);
+  if (WORD_EXT.has(ext)) return await extractWord(buf, ext);
+  if (PDF_EXT.has(ext)) return await extractPdf(buf);
+  if (BINARY_EXT.has(ext)) return { error: '该格式无法直接提取文本' };
+  return { text: buf.toString('utf8').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, '') };
+}
+
+module.exports = { addDocument, deleteDocument, search, buildContext, stats, loadIndex, extractText, KB_DIR, DOC_DIR, chunkText, tokenize };
