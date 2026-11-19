@@ -22,6 +22,8 @@ function loadArchitecture() {
 }
 const scenarioRunner = require('./scenario-runner');
 const customAgents = require('./custom-agents');
+const workflows = require('./workflows');
+const graphCompile = require('./graph-compile');
 const compParamsFile = require('path').join(__dirname, 'component-params.json');
 function loadComponentParams() {
   try { return JSON.parse(fs.readFileSync(compParamsFile, 'utf8')).params || {}; }
@@ -322,6 +324,170 @@ http.createServer((req, res) => {
   // ---- 工具注册表 ----
   // ---- 三层架构视图 ----
   // ---- 智能体编排：组件库（含参数契约）----
+  // ---- 可视化工作流：校验 ----
+  if (u.pathname === '/api/workflow/validate' && req.method === 'POST') {
+    (async () => {
+      try {
+        const body = JSON.parse(await readBody(req, 2e6));
+        const a = loadArchitecture() || { components: [] };
+        const allowed = (a.components || []).map(c => c.id);
+        const r = graphCompile.validateGraph(body, allowed);
+        return sendJSON(res, 200, { ok: r.ok, errors: r.errors });
+      } catch (e) { return sendJSON(res, 400, { ok: false, errors: [String(e.message || e)] }); }
+    })();
+    return;
+  }
+
+  // ---- 可视化工作流：运行 ----
+  if (u.pathname === '/api/workflow/run' && req.method === 'POST') {
+    (async () => {
+      try {
+        const body = JSON.parse(await readBody(req, 4e6));
+        const graph = body.graph;
+        const query = String(body.query || '');
+        const a = loadArchitecture() || { components: [] };
+        const allowed = (a.components || []).map(c => c.id);
+        const v = graphCompile.validateGraph(graph, allowed);
+        if (!v.ok) return sendJSON(res, 400, { error: v.errors.join('；'), errors: v.errors });
+
+        const byId = new Map(graph.nodes.map(n => [n.id, n]));
+        const outMap = new Map();
+        for (const e of graph.edges || []) {
+          const [fid, fport] = String(e.from).split(':');
+          const [tid] = String(e.to).split(':');
+          if (!outMap.has(fid)) outMap.set(fid, []);
+          outMap.get(fid).push({ port: fport || 'out', to: tid });
+        }
+
+        const pf = body.platform ? getPlatform(body.platform) : null;
+        const allowedCats = pf && pf.kbCategories && pf.kbCategories !== '*' ? pf.kbCategories : null;
+        const ctx = {
+          query, platform: pf, files: [], allowedCategories: allowedCats,
+          params: {}, callLLM: null, trace: [],
+        };
+
+        const steps = [];
+        const path = [];
+        let cur = graph.nodes.find(n => n.type === 'start');
+        const guard = new Set();
+        let llmPrompt = null;
+
+        while (cur && !guard.has(cur.id)) {
+          guard.add(cur.id);
+          path.push(cur.type === 'component' ? cur.component : cur.type);
+
+          if (cur.type === 'component') {
+            ctx.params = cur.params || {};
+            const r = await scenarioRunner.runComponent(cur.component, ctx);
+            steps.push({
+              id: cur.component,
+              label: componentLabel(cur.component),
+              status: r.status, output: r.output, ms: r.ms,
+              needs: r.needs || [],
+            });
+            ctx._last = r;
+          } else if (cur.type === 'llm') {
+            llmPrompt = cur.params || {};
+            steps.push({
+              id: cur.id, label: '🧠 大模型推理', status: 'done',
+              output: '模型：' + (llmPrompt.model || 'fast'), ms: 0, needs: [],
+            });
+          } else if (cur.type === 'condition') {
+            const ok = graphCompile.evalCondition(cur, { query });
+            steps.push({
+              id: cur.id, label: '◇ 条件分支', status: 'done',
+              output: `判定「${cur.params.value || ''}」→ ${ok ? '是' : '否'}`, ms: 0, needs: [],
+            });
+            const outs = outMap.get(cur.id) || [];
+            const want = ok ? 'true' : 'false';
+            let pick = outs.find(o => o.port === want);
+            if (!pick && outs.length === 1) pick = outs[0];
+            if (!pick) { cur = null; break; }
+            cur = byId.get(pick.to);
+            continue;
+          } else if (cur.type === 'output') {
+            steps.push({ id: cur.id, label: '⏹ 输出', status: 'done', output: '流程结束', ms: 0, needs: [] });
+            break;
+          }
+
+          const outs = outMap.get(cur.id) || [];
+          cur = outs.length ? byId.get(outs[0].to) : null;
+        }
+
+        /* 组装提示词，调模型 */
+        let text = '';
+        if (LLM_KEY) {
+          let system = SYSTEM_PROMPT;
+          if (pf) system = '你是「' + pf.name + '」的审计智能助手。' + (pf.systemAddon || '');
+          if (llmPrompt && llmPrompt.prompt) system += '\n\n' + llmPrompt.prompt;
+          system += '\n\n【工作流执行结果（已按图实际运行）】\n'
+            + steps.map((s, i) => `${i + 1}. ${s.label} → ${s.status}：${s.output}`).join('\n')
+            + '\n\n要求：基于上述真实执行结果作答；缺材料时明确说明需要补充什么；不要编造具体数值。';
+
+          const kbStep = steps.find(s => s.id === 'c.kb');
+          try {
+            const r2 = await fetch(LLM_BASE.replace(/\/$/, '') + '/v1/messages', {
+              method: 'POST',
+              headers: { 'x-api-key': LLM_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+              body: JSON.stringify({
+                model: LLM_MODELS[(llmPrompt && llmPrompt.model) || 'fast'] || LLM_MODELS.fast,
+                max_tokens: 8192, system,
+                messages: [{ role: 'user', content: query || '请说明工作流执行情况' }],
+              }),
+              signal: AbortSignal.timeout(300000),
+            });
+            const dj = await r2.json().catch(() => ({}));
+            if (r2.ok) text = (dj.content || []).filter(b => b.type === 'text').map(b => b.text).join('\n');
+            else text = '（模型调用失败：' + ((dj.error && dj.error.message) || r2.status) + '）';
+          } catch (e) { text = '（模型调用异常：' + e.message + '）'; }
+        } else {
+          text = '未配置大模型密钥，仅返回组件执行结果。';
+        }
+
+        const pending = steps.flatMap(s => s.needs || []);
+        return sendJSON(res, 200, {
+          ok: true, steps, path, text,
+          pending: [...new Set(pending)],
+        });
+      } catch (e) {
+        return sendJSON(res, 500, { error: String(e.message || e) });
+      }
+    })();
+    return;
+  }
+
+  // ---- 工作流 CRUD ----
+  if (u.pathname === '/api/workflows' && req.method === 'GET') {
+    const id = u.searchParams.get('id');
+    if (id) {
+      const w = workflows.get(id);
+      return sendJSON(res, w ? 200 : 404, w ? { ok: true, workflow: w } : { error: 'not found' });
+    }
+    return sendJSON(res, 200, { ok: true, workflows: workflows.list() });
+  }
+  if (u.pathname === '/api/workflows' && (req.method === 'POST' || req.method === 'PUT' || req.method === 'DELETE')) {
+    (async () => {
+      try {
+        if (req.method === 'DELETE') {
+          const ok = workflows.remove(u.searchParams.get('id') || '');
+          return sendJSON(res, ok ? 200 : 404, ok ? { ok: true } : { error: 'not found' });
+        }
+        const body = JSON.parse(await readBody(req, 4e6));
+        if (body.action === 'duplicate') {
+          const w = workflows.duplicate(body.id);
+          return sendJSON(res, w ? 200 : 404, w ? { ok: true, workflow: w } : { error: 'not found' });
+        }
+        if (req.method === 'PUT' || body.id) {
+          const w = workflows.update(body.id, body);
+          return sendJSON(res, w ? 200 : 404, w ? { ok: true, workflow: w } : { error: 'not found' });
+        }
+        const w = workflows.create(body);
+        return sendJSON(res, 200, { ok: true, workflow: w });
+      } catch (e) { return sendJSON(res, 400, { error: String(e.message || e) }); }
+    })();
+    return;
+  }
+
   if (u.pathname === '/api/builder/components' && req.method === 'GET') {
     const a = loadArchitecture() || { components: [], scenarios: [] };
     const params = loadComponentParams();

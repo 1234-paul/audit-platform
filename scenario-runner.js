@@ -181,4 +181,15 @@ async function runScenario({ scenario, platform, query, files, allowedCategories
   return { steps, context: ctx };
 }
 
-module.exports = { runScenario, IMPL, arch };
+/* 执行单个组件（供工作流引擎逐步调用） */
+async function runComponent(cid, ctx) {
+  const fn = IMPL[cid];
+  if (!fn) return { status: 'error', output: '组件未实现：' + cid, needs: [], data: {} };
+  const t0 = Date.now();
+  let rec;
+  try { rec = await fn(ctx); }
+  catch (e) { rec = { status: 'fail', output: String(e.message || e), needs: [], data: {} }; }
+  return { id: cid, ms: Date.now() - t0, ...rec };
+}
+
+module.exports = { runScenario, runComponent, IMPL, arch };
