@@ -1,6 +1,39 @@
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
 const kb = require('./kb');
 const wiki = require('./wiki');
+const platformsFile = require('path').join(__dirname, 'platforms.json');
+
+function loadPlatforms() {
+  try {
+    const raw = JSON.parse(fs.readFileSync(platformsFile, 'utf8'));
+    return Array.isArray(raw.platforms) ? raw.platforms : [];
+  } catch (e) { return []; }
+}
+function getPlatform(id) {
+  const list = loadPlatforms();
+  return list.find(p => p.id === id) || list.find(p => p.id === 'general') || null;
+}
+
+const agentsFile = require('path').join(__dirname, 'platform-agents.json');
+function loadPlatformAgents() {
+  try {
+    const raw = JSON.parse(fs.readFileSync(agentsFile, 'utf8'));
+    return raw.sets || {};
+  } catch (e) { return {}; }
+}
+/* 某平台的专属 Agent 工具集 */
+function agentsFor(platformId) {
+  const sets = loadPlatformAgents();
+  return Array.isArray(sets[platformId]) ? sets[platformId] : [];
+}
+/* 平台是否允许该分类（"*" 或缺失=不限） */
+function platformAllows(platform, cat) {
+  if (!platform) return true;
+  const allow = platform.kbCategories;
+  if (!allow || allow === '*' || (Array.isArray(allow) && allow.includes('*'))) return true;
+  if (!Array.isArray(allow)) return true;
+  return allow.includes(cat);
+}
 const root = process.platform === 'win32'
   ? path.resolve('C:/Users/HUAWEI/.openclaw/workspace/audit_platform')
   : __dirname;
@@ -79,7 +112,15 @@ async function handleChat(req, res) {
   if (!messages.length) return sendJSON(res, 400, { error: 'messages required' });
   const model = LLM_MODELS[payload.model] || LLM_MODELS.fast;
 
+  /* 平台上下文：通用底座 + 垂直领域专属提示词 */
+  const pf = payload.platform ? getPlatform(payload.platform) : null;
   let system = SYSTEM_PROMPT;
+  if (pf) {
+    system = '你是「' + pf.name + '」的审计智能助手（' + (pf.tagline || '') + '）。'
+      + '用用户的语言（默认中文）回答，聚焦大数据审计思路：数据获取与关联比对、疑点筛查模型、审计程序与法规依据、报告撰写。'
+      + '回答结构清晰，可用 Markdown 列表与表格；不确定时明确说明，不要编造政策条文号。'
+      + '\n\n' + (pf.systemAddon || '');
+  }
   if (payload.tool && payload.tool.name) {
     system += '\n\n用户当前调用的 Agent 工具：' + payload.tool.name + '。'
       + (payload.tool.description ? '说明：' + payload.tool.description + '。' : '')
@@ -104,10 +145,24 @@ async function handleChat(req, res) {
     const q = lastUser ? String(lastUser.content || '') : '';
     if (q.trim()) {
       try {
-        const ctx = kb.buildContext(q, { topK: payload.kbTopK || 4, maxChars: 6000 });
-        if (ctx.text) {
-          system += '\n\n【知识库检索结果（来自本单位审计知识库，优先依据以下内容作答，并在引用处标注来源文件名）】' + ctx.text;
-          kbHits = ctx.hits;
+        /* 平台限定：取更多候选后按分类过滤，保证垂直平台只召回本领域知识 */
+        const need = pf ? Math.min(12, (payload.kbTopK || 4) * 3) : (payload.kbTopK || 4);
+        const ctx = kb.buildContext(q, { topK: need, maxChars: pf ? 12000 : 6000 });
+        let hits = ctx.hits || [];
+        if (pf) hits = hits.filter(h => platformAllows(pf, h.category || '未分类'));
+        const limit = payload.kbTopK || 4;
+        if (hits.length > limit) hits = hits.slice(0, limit);
+
+        let text = '';
+        for (const h of hits) {
+          const block = '\n--- 来源：《' + h.title + '》（' + (h.name || h.docName || '') + '，片段 ' + (h.chunk + 1) + '）---\n'
+            + String(h.text || '').slice(0, 2000);
+          if (text.length + block.length > (pf ? 8000 : 6000)) break;
+          text += block;
+        }
+        if (text) {
+          system += '\n\n【知识库检索结果（来自' + (pf ? pf.name : '本单位审计知识库') + '，优先依据以下内容作答，并在引用处标注来源文件名）】' + text;
+          kbHits = hits.map(h => ({ docId: h.docId, title: h.title, name: h.name || h.docName, chunk: h.chunk, score: h.score, category: h.category }));
         }
       } catch (e) { console.warn('kb context failed:', e.message); }
     }
@@ -169,8 +224,37 @@ http.createServer((req, res) => {
   }
 
   // ---- 工具注册表 ----
+  if (u.pathname === '/api/platforms' && req.method === 'GET') {
+    const list = loadPlatforms();
+    return sendJSON(res, 200, {
+      ok: true,
+      platforms: list.map(p => ({
+        id: p.id, name: p.name, short: p.short, icon: p.icon,
+        accent: p.accent, accent2: p.accent2,
+        tagline: p.tagline, description: p.description, focus: p.focus || [],
+        toolCount: p.tools === '*' ? null : (p.tools || []).length,
+        kbCategories: p.kbCategories,
+      })),
+    });
+  }
+
   if (u.pathname === '/api/tools' && req.method === 'GET') {
-    try { return sendJSON(res, 200, JSON.parse(fs.readFileSync(toolsFile, 'utf8'))); }
+    try {
+      const base = JSON.parse(fs.readFileSync(toolsFile, 'utf8'));
+      const pf = u.searchParams.get('platform');
+      if (pf && pf !== 'general') {
+        const own = agentsFor(pf);
+        const categories = [{ id: 'domain', name: '本领域专属工具' }].concat(base.categories || []);
+        return sendJSON(res, 200, {
+          ...base,
+          categories: [{ id: pf, name: '本领域专属' }].concat(base.categories || []),
+          tools: own.map(t => ({ ...t, category: pf })).concat(base.tools || []),
+          platform: pf,
+          platformOnly: own.length,
+        });
+      }
+      return sendJSON(res, 200, base);
+    }
     catch (e) { return sendJSON(res, 500, { error: String(e.message) }); }
   }
   if (u.pathname === '/api/tools' && (req.method === 'PUT' || req.method === 'POST')) {
@@ -199,8 +283,22 @@ http.createServer((req, res) => {
   // ---- 知识库 ----
   if (u.pathname === '/api/kb' && req.method === 'GET') {
     const idx = kb.loadIndex();
-    const docs = idx.docs.slice().sort((a, b) => b.at - a.at);
-    return sendJSON(res, 200, { ok: true, stats: kb.stats(), docs });
+    let docs = idx.docs.slice().sort((a, b) => b.at - a.at);
+    const pf = u.searchParams.get('platform') ? getPlatform(u.searchParams.get('platform')) : null;
+    if (pf) docs = docs.filter(d => platformAllows(pf, d.category || '未分类'));
+    const st = kb.stats();
+    return sendJSON(res, 200, {
+      ok: true,
+      stats: pf ? {
+        docs: docs.length,
+        indexed: docs.filter(d => d.state === 'ok').length,
+        chunks: docs.reduce((n, d) => n + (d.chunkCount || 0), 0),
+        chars: docs.reduce((n, d) => n + (d.chars || 0), 0),
+        categories: [...new Set(docs.map(d => d.category))],
+      } : st,
+      platform: pf ? { id: pf.id, name: pf.name, kbCategories: pf.kbCategories } : null,
+      docs,
+    });
   }
   if (u.pathname === '/api/kb/search' && req.method === 'GET') {
     const q = u.searchParams.get('q') || '';
@@ -247,7 +345,8 @@ http.createServer((req, res) => {
 
   // ---- Wiki 页面 ----
   if (u.pathname === '/api/wiki' && req.method === 'GET') {
-    const pages = wiki.listPages();
+    const pfw = u.searchParams.get('platform') ? getPlatform(u.searchParams.get('platform')) : null;
+    const pages = wiki.listPages().filter(p => !pfw || platformAllows(pfw, p.category || '未分类'));
     const back = wiki.buildBacklinks(pages);
     const q = (u.searchParams.get('q') || '').trim().toLowerCase();
     const cat = u.searchParams.get('category') || '';
@@ -346,7 +445,8 @@ http.createServer((req, res) => {
 
   // ---- Wiki 关系图谱数据 ----
   if (u.pathname === '/api/wiki/graph' && req.method === 'GET') {
-    const pages = wiki.listPages();
+    const pfg = u.searchParams.get('platform') ? getPlatform(u.searchParams.get('platform')) : null;
+    const pages = wiki.listPages().filter(p => !pfg || platformAllows(pfg, p.category || '未分类'));
     const back = wiki.buildBacklinks(pages);
     const byTitle = new Map(pages.map(p => [p.title, p]));
     const bySlug = new Map(pages.map(p => [p.slug, p]));

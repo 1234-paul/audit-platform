@@ -66,6 +66,21 @@ body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Mi
 
 /* Stat cards */
 .stat-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:14px; }
+
+/* ---- 平台切换栏 ---- */
+.pf-bar-outer, .pf-bar-wrap { background:transparent; }
+.pf-bar { display:flex; gap:10px; flex-wrap:wrap; }
+.pf-btn { display:flex; align-items:center; gap:8px; background:#fff; border:1px solid var(--border);
+  border-radius:10px; padding:9px 16px; cursor:pointer; font-family:inherit; font-size:13.5px;
+  color:var(--text); transition:all .16s; box-shadow:var(--shadow); }
+.pf-btn:hover { border-color:var(--pf); color:var(--pf); transform:translateY(-1px); }
+.pf-btn.on { background:var(--pf); border-color:var(--pf); color:#fff; box-shadow:0 3px 10px rgba(16,42,67,.18); }
+.pf-btn .pf-ico { font-size:16px; line-height:1; }
+.pf-btn .pf-nm { font-weight:500; }
+.pf-hint { font-size:12px; color:var(--text-light); margin-top:7px; }
+div#pfBarWrap { max-width:1240px; margin:0 auto; padding:16px 24px 0; }
+.agent-tool-btn.own { border-color:var(--primary-2); background:#f5f9ff; position:relative; }
+.agent-tool-btn .own-dot { color:var(--primary-2); font-size:8px; margin-left:auto; opacity:.8; }
 @media (max-width:800px){ .stat-grid{grid-template-columns:repeat(2,1fr);} }
 .stat { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:13px 15px;
         box-shadow:var(--shadow); animation:fadeIn .3s ease; position:relative; overflow:hidden;
@@ -149,6 +164,13 @@ body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Mi
   </div>
 </header>
 
+<div class="pf-bar" id="pfBarWrap">
+  <div class="pf-inner">
+    <div class="pf-bar" id="pfBar"></div>
+    <div class="pf-hint" id="pfTagline"></div>
+  </div>
+</div>
+
 <div class="layout">
   <aside class="sidebar">
     <div class="panel">
@@ -207,6 +229,7 @@ body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Mi
     </div>
   </main>
 </div>
+<script src="/platform.js"></script>
 <script>
 /* ============ 演示数据 ============ */
 const LEADS = [
@@ -230,7 +253,8 @@ const FALLBACK_REPLY = '我加载不了工具注册表（需通过 http://127.0.
 
 async function loadRegistry() {
   try {
-    const r = await fetch('/api/tools');
+  const pfid = (window.AuditPlatform ? window.AuditPlatform.id : 'general');
+  const r = await fetch('/api/tools?platform=' + encodeURIComponent(pfid));
     if (!r.ok) throw new Error('HTTP ' + r.status);
     REGISTRY = await r.json();
   } catch (e) {
@@ -241,20 +265,44 @@ async function loadRegistry() {
   return REGISTRY;
 }
 
-function enabledTools() { return REGISTRY.tools.filter(t => t.enabled); }
+function enabledTools() {
+  /* 服务端已按平台返回专属工具 + 通用工具，此处只取启用项 */
+  return REGISTRY.tools.filter(t => t.enabled !== false);
+}
 
 function renderTools() {
   const el = document.getElementById('agentTools');
   const tools = enabledTools();
   if (!tools.length) { el.innerHTML = '<button class="agent-tool-btn" disabled>暂无启用工具 · 去管理</button>'; return; }
-  el.innerHTML = tools.map(t =>
-    '<a class="agent-tool-btn" href="/agent.html?id=' + encodeURIComponent(t.id) + '" title="' + (t.description || t.name).replace(/"/g, '&quot;') + '">' +
-    '<span class="icon">' + (t.icon || '🔧') + '</span>' + t.name.replace(/</g, '&lt;') + '</a>').join('');
+  el.innerHTML = tools.map(t => {
+    const own = Boolean(t.platform);   /* 专属工具带 platform 字段 */
+    return '<a class="agent-tool-btn' + (own ? ' own' : '') + '" href="/agent.html?id=' + encodeURIComponent(t.id)
+      + '&platform=' + encodeURIComponent(t.platform || (window.AuditPlatform ? window.AuditPlatform.id : 'general'))
+      + '" title="' + (t.description || t.name).replace(/"/g, '&quot;') + '">'
+      + '<span class="icon">' + (t.icon || '🔧') + '</span>' + t.name.replace(/</g, '&lt;')
+      + (own ? '<span class="own-dot" title="本领域专属">●</span>' : '') + '</a>';
+  }).join('');
 }
 
 /* ============ 聊天逻辑 ============ */
 const chatBox = document.getElementById("chatMessages");
 const chatInput = document.getElementById("chatInput");
+
+/* 平台切换：重渲染工具、更新标题与欢迎语 */
+if (window.AuditPlatform) {
+  window.AuditPlatform.onChange(async p => {
+    /* 重新拉取该平台的工具集（含专属 Agent） */
+    try { await loadRegistry(); } catch (e) {}
+    const brand = document.querySelector('.brand');
+    if (brand) brand.innerHTML = '<span class="icon">' + (p.icon || '🛡') + '</span>' + p.name
+      + ' <span style="font-weight:400;opacity:.7;font-size:13px;">' + (p.short || '') + '</span>';
+    document.title = p.name;
+    chatBox.innerHTML = '';
+    addMsg('bot', '已切换到 **' + p.name + '**。'
+      + (p.description ? '\n\n' + p.description : '')
+      + (p.focus && p.focus.length ? '\n\n本平台重点关注：\n' + p.focus.map(f => '- ' + f).join('\n') : ''));
+  });
+}
 
 function esc(s){ return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
 
@@ -290,7 +338,7 @@ async function probeLLM() {
   const badge = document.getElementById('engineBadge');
   try {
     const r = await fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messages: [{ role: 'user', content: 'hi' }] }) });
+      body: JSON.stringify({ messages: [{ role: 'user', content: 'hi' }], useKB: false }) });
     if (r.ok) { LLM_ONLINE = true; badge.textContent = '大模型在线'; badge.style.color = 'var(--green)'; }
     else throw new Error('HTTP ' + r.status);
   } catch (e) { LLM_ONLINE = false; badge.textContent = '本地规则（大模型未连）'; badge.style.color = 'var(--amber)'; }
@@ -330,7 +378,11 @@ async function llmReply(userText, tool) {
   try {
     const r = await fetch('/api/chat', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messages: msgs, tool: tool ? { name: tool.name, description: tool.description || '', reply: tool.reply || '' } : null })
+      body: JSON.stringify({
+        messages: msgs,
+        platform: (window.AuditPlatform ? window.AuditPlatform.id : 'general'),
+        tool: tool ? { name: tool.name, description: tool.description || '', reply: tool.reply || '' } : null
+      })
     });
     const data = await r.json().catch(() => ({}));
     if (!r.ok || !data.ok) throw new Error(data.error || ('HTTP ' + r.status));

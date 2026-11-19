@@ -1,0 +1,146 @@
+{
+  "version": 1,
+  "note": "各平台的专属 Agent 工具集。id 全局唯一；reply 为离线模板，接入大模型时作为参考。",
+  "sets": {
+    "finance": [
+      {
+        "id": "fin_npl",
+        "name": "信贷五级分类偏离",
+        "icon": "📉",
+        "category": "screen",
+        "platform": "finance",
+        "enabled": true,
+        "keywords": ["五级分类", "不良", "偏离", "借新还旧", "重组贷款", "逾期"],
+        "description": "识别贷款风险分类偏离：借新还旧、重组未下调、逾期未调不良",
+        "reply": "### 📉 信贷五级分类偏离筛查\n\n## 三类典型偏离\n\n1. **借新还旧掩盖不良**\n新发放贷款用于偿还旧贷，分类仍维持正常。\n```sql\nSELECT a.borrower, a.loan_id AS old_loan, b.loan_id AS new_loan,\n       a.due_date, b.issue_date, a.balance\nFROM loans a JOIN loans b\n  ON a.borrower = b.borrower\n AND b.issue_date BETWEEN a.due_date AND date(a.due_date, '+30 day')\nWHERE a.classification <> '损失';\n```\n\n2. **重组贷款未下调**\n重组后分类未按监管要求下调，或观察期不足 6 个月即上调。\n\n3. **逾期未如实反映**\n本金或利息逾期 90 天以上，分类仍为正常/关注。\n\n## 核查步骤\n\n1. 取贷款台账：借款人、金额、放款日、到期日、五级分类、逾期天数\n2. 按月快照对比分类迁徙，识别「异常上调」\n3. 交叉银行流水，验证是否存在同日进同日出\n4. 抽样调阅展期协议、重组审批文件\n\n## 法规依据\n\n- 《商业银行金融资产风险分类办法》（2023）：逾期 90 天以上应至少归为次级\n- 《贷款通则》\n\n> 提示：分类偏离往往伴随考核压力，建议结合不良率考核指标与分支机构排名分析。"
+      },
+      {
+        "id": "fin_interbank",
+        "name": "同业理财资金空转",
+        "icon": "🔄",
+        "category": "model",
+        "platform": "finance",
+        "enabled": true,
+        "keywords": ["同业", "理财", "空转", "嵌套", "多层", "期限错配", "通道"],
+        "description": "追踪同业与理财资金的嵌套、空转与自营理财交易",
+        "reply": "### 🔄 同业与理财资金空转分析\n\n## 空转的三种形态\n\n| 形态 | 特征 |\n|---|---|\n| **同业→同业** | 资金在金融机构间空转，未进入实体 |\n| **多层嵌套** | 通过信托/资管计划层层包装，穿透后底层为同业存款 |\n| **自营理财交易** | 自营与理财账户之间非公允价格交易，调节收益 |\n\n## 筛查思路\n\n1. **穿透底层资产**：逐层解析资管产品说明书，确认最终投向\n2. **识别循环交易**：同一交易对手在短期内双向资金往来\n3. **期限错配量化**：资产久期 vs 负债久期的缺口\n\n```sql\n-- 同一交易对手短期双向往来\nSELECT cp, COUNT(*) n, SUM(CASE WHEN direction='in' THEN amt ELSE 0 END) inflow,\n       SUM(CASE WHEN direction='out' THEN amt ELSE 0 END) outflow\nFROM interbank_flow\nGROUP BY cp\nHAVING inflow > 0 AND outflow > 0 AND n >= 4;\n```\n\n## 关注指标\n\n- 同业资产占比变化趋势\n- 理财资金投向非标比例\n- 自营与理财持仓重叠度\n\n## 法规依据\n\n- 《关于规范金融机构同业业务的通知》（127 号文）\n- 《商业银行理财业务监督管理办法》"
+      },
+      {
+        "id": "fin_aml",
+        "name": "反洗钱合规检查",
+        "icon": "🕵",
+        "category": "screen",
+        "platform": "finance",
+        "enabled": true,
+        "keywords": ["反洗钱", "可疑交易", "大额交易", "客户身份", "KYC", "现金"],
+        "description": "可疑交易识别、大额现金管理、客户身份识别执行情况",
+        "reply": "### 🕵 反洗钱合规检查要点\n\n## 三类必查事项\n\n### 1. 客户身份识别（KYC）\n- 开户时是否核验有效身份证件\n- 受益所有人是否穿透识别\n- 高风险客户是否强化尽调（EDD）\n- 存量客户信息是否持续更新\n\n### 2. 大额与可疑交易报告\n- 大额交易：现金 5 万以上、转账 50 万以上（对公）/20 万（对私）\n- 可疑交易是否在 5 个工作日内上报\n- 是否存在**拆分交易**规避大额报告\n\n```sql\n-- 拆分交易识别：同日同客户多笔略低于阈值\nSELECT customer_id, txn_date, COUNT(*) n, SUM(amount) total\nFROM transactions\nWHERE amount BETWEEN 45000 AND 49999\nGROUP BY customer_id, txn_date\nHAVING n >= 2;\n```\n\n### 3. 可疑账户特征\n- 长期不动户突然活跃\n- 快进快出、过渡账户\n- 与高风险地区/行业往来\n\n## 法规依据\n\n- 《反洗钱法》\n- 《金融机构大额交易和可疑交易报告管理办法》"
+      },
+      {
+        "id": "fin_capital",
+        "name": "资本充足率测算",
+        "icon": "🏛",
+        "category": "model",
+        "platform": "finance",
+        "enabled": true,
+        "keywords": ["资本充足率", "核心一级", "风险加权资产", "杠杆率", "拨备"],
+        "description": "资本充足率、杠杆率、拨备覆盖率的计算与偏离分析",
+        "reply": "### 🏛 资本充足率与拨备分析\n\n## 核心指标\n\n| 指标 | 监管下限 | 公式 |\n|---|---|---|\n| 核心一级资本充足率 | 5% | 核心一级资本 / 风险加权资产 |\n| 一级资本充足率 | 6% | 一级资本 / 风险加权资产 |\n| 资本充足率 | 8% | 总资本 / 风险加权资产 |\n| 杠杆率 | 4% | 一级资本 / 调整后表内外资产 |\n| 拨备覆盖率 | 120%–150% | 贷款损失准备 / 不良贷款 |\n\n> 国内系统重要性银行附加资本要求另加 0.25%–1%。\n\n## 常见操纵手法\n\n1. **风险加权资产低估**：将一般公司贷款归为零售、违规使用内部评级法\n2. **不良贷款少计**：通过借新还旧、重组隐藏不良，虚增拨备覆盖率\n3. **资本工具不合规**：将不符合条件的二级资本工具计入\n\n## 核查步骤\n\n1. 重算风险加权资产：抽样重分类，验证权重适用\n2. 核对资本工具是否符合《商业银行资本管理办法》合格标准\n3. 交叉验证不良率与逾期 90 天以上贷款偏离度\n\n## 法规依据\n\n- 《商业银行资本管理办法》（2023 年修订，2024 年实施）\n- 《商业银行流动性风险管理办法》"
+      }
+    ],
+
+    "enterprise": [
+      {
+        "id": "ent_soe",
+        "name": "国有资产流失识别",
+        "icon": "🏚",
+        "category": "screen",
+        "platform": "enterprise",
+        "enabled": true,
+        "keywords": ["国有资产", "流失", "产权转让", "评估", "低价", "进场交易"],
+        "description": "识别产权转让不进场、资产低估、关联方非公允交易等流失路径",
+        "reply": "### 🏚 国有资产流失路径识别\n\n## 五条主要路径\n\n1. **产权转让不进场**\n应进产权交易所挂牌而未进场，以协议方式转让给关联方。\n\n2. **资产评值偏低**\n- 土地房产按历史成本或划拨价计量\n- 无形资产（商标、专利、特许经营权）漏评\n- 评估基准日选在资产低谷期\n\n3. **关联方非公允交易**\n低价销售给关联方、高价从关联方采购。\n\n4. **违规担保**\n为关联方提供担保导致代偿损失。\n\n5. **大股东资金占用**\n其他应收款长期挂账不还，实质无偿占用。\n\n## 核查清单\n\n- [ ] 股权/资产转让是否在产权交易机构挂牌\n- [ ] 评估报告是否备案，评估方法是否恰当\n- [ ] 成交价与评估值、市场价的偏离度\n- [ ] 受让方与转让方是否存在关联关系\n- [ ] 其他应收款账龄与资金流水\n\n## 法规依据\n\n- 《企业国有资产法》第五十四条：国有资产转让应当在依法设立的产权交易场所公开进行\n- 《企业国有资产交易监督管理办法》（国资委、财政部 32 号令）"
+      },
+      {
+        "id": "ent_rpt",
+        "name": "合并报表真实性",
+        "icon": "📊",
+        "category": "screen",
+        "platform": "enterprise",
+        "enabled": true,
+        "keywords": ["合并报表", "收入确认", "关联交易", "虚增", "调节利润", "少数股东"],
+        "description": "识别虚增收入、跨期调节、关联方非公允定价、合并范围操纵",
+        "reply": "### 📊 合并报表真实性核查\n\n## 四类操纵手法\n\n### 1. 虚增收入\n- 提前确认收入（发货前确认、跨期确认）\n- 关联方循环交易虚增规模\n- 总额法/净额法误用（贸易业务应按净额法）\n\n### 2. 跨期调节利润\n- 费用资本化（在建工程挂账不转固）\n- 减值准备「大洗澡」或推迟计提\n- 收入跨年确认\n\n### 3. 关联交易非公允定价\n关注：关联采购/销售占比、定价政策、与第三方价格对比\n\n### 4. 合并范围操纵\n- 应合并未合并（实质控制但持股低于 50%）\n- 结构化主体是否纳入合并\n\n## 分析程序\n\n| 指标 | 异常信号 |\n|---|---|\n| 毛利率 | 显著高于同业且无技术壁垒 |\n| 应收账款周转 | 增速远超收入增速 |\n| 经营现金流/净利润 | 长期低于 1 |\n| 其他应收款 | 占比高且账龄长 |\n\n```sql\n-- 收入与现金流背离\nSELECT year, revenue, operating_cashflow,\n       ROUND(operating_cashflow * 1.0 / NULLIF(revenue,0), 3) AS cash_ratio\nFROM annual_financials\nWHERE operating_cashflow * 1.0 / NULLIF(revenue,0) < 0.5;\n```\n\n## 法规依据\n\n- 《企业会计准则第 33 号——合并财务报表》\n- 《企业会计准则第 14 号——收入》"
+      },
+      {
+        "id": "ent_guarantee",
+        "name": "违规担保与资金占用",
+        "icon": "🔗",
+        "category": "screen",
+        "platform": "enterprise",
+        "enabled": true,
+        "keywords": ["担保", "占用", "大股东", "资金拆借", "其他应收款", "关联方"],
+        "description": "识别未审批担保、大股东资金占用、隐性关联方往来",
+        "reply": "### 🔗 违规担保与资金占用识别\n\n## 常见形态\n\n**违规担保**\n- 未经董事会/股东会审批对外担保\n- 为关联方担保未披露\n- 互保链条（A 为 B 担保、B 为 A 担保）\n- 隐性担保：差额补足承诺、回购承诺\n\n**资金占用**\n- 其他应收款挂账关联方，长期不还\n- 通过预付款、往来款变相拆借\n- 代垫费用、代发工资\n- 财务公司归集资金后流向大股东\n\n## 筛查规则\n\n```sql\n-- 其他应收款账龄超 1 年且对手方为关联方\nSELECT counterparty, SUM(balance) amt, MIN(occur_date) first_occur\nFROM other_receivables\nWHERE is_related_party = 1\nGROUP BY counterparty\nHAVING julianday('now') - julianday(MIN(occur_date)) > 365\n   AND SUM(balance) > 1000000;\n```\n\n## 核查要点\n\n1. 调取担保台账与董事会决议比对\n2. 通过工商信息穿透识别未披露关联方\n3. 资金流水追踪：是否有资金回流至大股东\n4. 关注「过桥」特征：同日进同日出、金额接近\n\n## 法规依据\n\n- 《公司法》第十五条（对外担保决策程序）\n- 《企业国有资产法》第三十条、第四十四条"
+      },
+      {
+        "id": "ent_decision",
+        "name": "三重一大决策审计",
+        "icon": "⚖",
+        "category": "qualify",
+        "platform": "enterprise",
+        "enabled": true,
+        "keywords": ["三重一大", "决策", "集体决策", "董事会", "投资决策", "可研"],
+        "description": "重大决策、重要人事、重大项目、大额资金的事项合规性核查",
+        "reply": "### ⚖ 三重一大决策合规审计\n\n## 制度要求\n\n「三重一大」指：**重大决策、重要人事任免、重大项目安排、大额资金运作**，必须经集体决策。\n\n## 核查维度\n\n| 维度 | 检查点 |\n|---|---|\n| **范围界定** | 是否制定本单位「三重一大」事项清单及金额标准 |\n| **决策程序** | 是否履行党委会/董事会/总经理办公会程序 |\n| **前置程序** | 重大项目是否完成可研、风险评估、法律审核 |\n| **记录完整** | 会议记录、表决情况、反对意见是否留痕 |\n| **执行跟踪** | 决策事项是否按决议执行，有无擅自变更 |\n\n## 典型问题\n\n1. **超权限决策**：超出授权额度未经上级批准\n2. **先斩后奏**：项目已开工再补决策程序\n3. **程序倒置**：先签合同后开会\n4. **记录缺失**：无会议纪要或纪要不完整\n5. **一言堂**：未充分讨论，无反对意见记录\n\n## 取证要求\n\n- 会议纪要原件（含签到表、表决记录）\n- 项目立项批复、可研报告\n- 合同签订时间 vs 决策时间比对\n- 访谈关键决策人员\n\n## 法规依据\n\n- 《关于进一步推进国有企业贯彻落实「三重一大」决策制度的意见》（中办发〔2010〕17 号）\n- 《企业国有资产法》第三十条至第三十四条"
+      }
+    ],
+
+    "social": [
+      {
+        "id": "soc_death",
+        "name": "死亡冒领与重复领取",
+        "icon": "⚰",
+        "category": "screen",
+        "platform": "social",
+        "enabled": true,
+        "keywords": ["死亡冒领", "重复领取", "养老金", "待遇发放", "生存认证"],
+        "description": "比对死亡信息与待遇发放记录，识别冒领、重复享受",
+        "reply": "### ⚰ 死亡冒领与重复领取筛查\n\n## 死亡冒领\n\n**成因**：死亡信息未及时共享，待遇继续发放。\n\n```sql\n-- 死亡后仍在领取\nSELECT p.name, p.id_card, d.death_date, pay.pay_month, pay.amount\nFROM pension_payments pay\nJOIN persons p ON pay.id_card = p.id_card\nJOIN death_registry d ON p.id_card = d.id_card\nWHERE pay.pay_month > strftime('%Y-%m', d.death_date);\n```\n\n**核查要点**\n- 死亡信息源：公安户籍注销、民政殡葬、卫健死亡证明\n- 跨部门数据比对的时间差（常见 1–6 个月）\n- 是否存在家属隐瞒不报\n\n## 重复领取\n\n**四种情形**\n1. 同一人同时领取职工养老 + 居民养老\n2. 跨省重复参保并重复领取\n3. 同一人领取多份遗属补助\n4. 工伤与医保重复报销\n\n```sql\n-- 同一身份证多险种同时领取\nSELECT id_card, COUNT(DISTINCT scheme) n, SUM(amount) total\nFROM pension_payments\nWHERE pay_month = '2025-06'\nGROUP BY id_card\nHAVING n >= 2;\n```\n\n## 法规依据\n\n- 《社会保险法》第八十八条：以欺诈、伪造证明材料骗取社保待遇的，责令退回并处骗取金额 2–5 倍罚款\n- 《社会保险法》第八十七条：重复领取的应当退回"
+      },
+      {
+        "id": "soc_medical",
+        "name": "医保骗保套保",
+        "icon": "🏥",
+        "category": "screen",
+        "platform": "social",
+        "enabled": true,
+        "keywords": ["医保", "骗保", "套保", "分解住院", "挂床", "DRG", "串换药品"],
+        "description": "识别分解住院、挂床住院、串换药品、虚记诊疗、DRG 高套",
+        "reply": "### 🏥 医保骗保套保识别\n\n## 五种典型手法\n\n| 手法 | 数据特征 |\n|---|---|\n| **分解住院** | 同一患者 15 天内多次入院，诊断相似 |\n| **挂床住院** | 住院期间无诊疗记录、无检查检验 |\n| **串换药品** | 收费项目与实际用药不符 |\n| **虚记诊疗** | 同一时段多项目重复计费、超量开药 |\n| **DRG 高套** | 诊断编码与手术操作不匹配，高编高靠 |\n\n## 筛查规则\n\n```sql\n-- 15 天内重复入院\nSELECT patient_id, COUNT(*) n,\n       MIN(admit_date) first_admit, MAX(admit_date) last_admit\nFROM inpatient_claims\nGROUP BY patient_id\nHAVING n >= 2\n   AND julianday(MAX(admit_date)) - julianday(MIN(admit_date)) <= 15;\n```\n\n```sql\n-- 挂床：住院天数长但检查费用极低\nSELECT claim_id, patient_id, los_days, exam_fee, drug_fee\nFROM inpatient_claims\nWHERE los_days >= 7 AND exam_fee < 100;\n```\n\n## 延伸核查\n\n1. 调阅病历与医嘱，核对收费明细\n2. 同一医生/科室异常集中度分析\n3. 药店端：同一参保人短期内多药店购药\n4. 参保人就诊轨迹与地理位置矛盾\n\n## 法规依据\n\n- 《医疗保障基金使用监督管理条例》（2021）第三十八条至第四十一条\n- 《社会保险法》第八十七条、第八十八条"
+      },
+      {
+        "id": "soc_base",
+        "name": "缴费基数真实性",
+        "icon": "💰",
+        "category": "screen",
+        "platform": "social",
+        "enabled": true,
+        "keywords": ["缴费基数", "少报", "参保", "应保未保", "工资总额", "挂靠"],
+        "description": "比对申报基数与个税工资、识别少报漏缴与虚假参保",
+        "reply": "### 💰 缴费基数真实性核查\n\n## 三类问题\n\n### 1. 少报缴费基数\n申报基数低于实际工资总额。\n\n```sql\n-- 申报基数 vs 个税申报工资\nSELECT c.company, c.id_card, c.declared_base, t.taxable_wage,\n       ROUND(t.taxable_wage * 1.0 / NULLIF(c.declared_base,0), 2) AS ratio\nFROM social_contrib c\nJOIN tax_wage t ON c.id_card = t.id_card AND c.month = t.month\nWHERE t.taxable_wage > c.declared_base * 1.1;\n```\n\n### 2. 应保未保\n- 存在劳动关系但未参保\n- 试用期不缴、劳务派遣不规范\n\n### 3. 虚假参保（挂靠）\n- 无劳动关系挂靠代缴\n- 为骗取购房/落户资格挂靠\n- 特征：个人全额承担单位+个人部分\n\n## 核查步骤\n\n1. 取社保申报数据 + 个税全员全额申报数据 + 劳动合同备案\n2. 三方比对：参保人数 vs 个税人数 vs 合同备案人数\n3. 基数比对：申报基数 vs 个税应纳税所得额\n4. 异常挂靠：同一单位大量人员缴费基数完全相同且为最低档\n\n## 法规依据\n\n- 《社会保险法》第六十条：用人单位应当自行申报、按时足额缴纳\n- 《社会保险费征缴暂行条例》第十三条"
+      },
+      {
+        "id": "soc_fund",
+        "name": "基金收支与挪用",
+        "icon": "🏦",
+        "category": "model",
+        "platform": "social",
+        "enabled": true,
+        "keywords": ["基金", "挪用", "挤占", "收支", "财政补助", "结余", "投资"],
+        "description": "社保基金收支平衡、挤占挪用、违规投资、财政补助到位情况",
+        "reply": "### 🏦 社保基金收支与挪用检查\n\n## 检查重点\n\n### 1. 基金收支平衡\n- 当期收入 vs 支出，结余可支付月数\n- 征缴收入占比（对财政补助依赖度）\n\n### 2. 挤占挪用\n- 基金是否被用于非社保支出（如平衡预算、基建）\n- 是否存在违规出借、担保\n- 财政专户与经办机构账户资金流向\n\n### 3. 违规投资运营\n- 是否超出规定投资范围（银行存款、国债为主）\n- 是否委托无资质机构投资\n\n### 4. 财政补助到位\n- 预算安排 vs 实际拨付\n- 补助资金是否及时足额进入基金专户\n\n## 分析指标\n\n| 指标 | 含义 |\n|---|---|\n| 基金结余可支付月数 | < 3 个月存在支付风险 |\n| 征缴收入占比 | 过低说明依赖财政输血 |\n| 基金收益率 | 显著偏离同期存款利率需关注 |\n\n```sql\n-- 财政补助到位率\nSELECT year, budgeted_subsidy, actual_subsidy,\n       ROUND(actual_subsidy * 1.0 / NULLIF(budgeted_subsidy,0), 3) AS rate\nFROM fund_subsidy\nWHERE actual_subsidy < budgeted_subsidy;\n```\n\n## 法规依据\n\n- 《社会保险法》第六十九条：社会保险基金不得违规投资运营，不得用于平衡其他政府预算\n- 《社会保险基金财务制度》"
+      }
+    ]
+  }
+}

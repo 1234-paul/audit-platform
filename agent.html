@@ -228,7 +228,10 @@ body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Mi
 <script>
 const $ = id => document.getElementById(id);
 const esc = s => String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-const TOOL_ID = new URLSearchParams(location.search).get('id') || 'general';
+const _q = new URLSearchParams(location.search);
+const TOOL_ID = _q.get('id') || 'general';
+const PLATFORM_ID = _q.get('platform')
+  || (function () { try { return localStorage.getItem('audit_platform_id') || 'general'; } catch (e) { return 'general'; } })();
 const GENERAL = { id:'general', name:'通用审计助手', icon:'🧠', category:'assist',
   description:'不限工具的开放式审计问答：思路、法规口径、报告措辞都可以问。可上传数据文件辅助分析。',
   keywords:[], reply:'' };
@@ -256,7 +259,7 @@ function renderTools() {
 }
 
 async function boot() {
-  try { const r = await fetch('/api/tools'); if (r.ok) REG = await r.json(); } catch(e){}
+ try { const r = await fetch('/api/tools?platform=' + encodeURIComponent(PLATFORM_ID)); if (r.ok) REG = await r.json(); } catch(e){}
   TOOL = TOOL_ID === 'general' ? GENERAL : (REG.tools.find(t => t.id === TOOL_ID) || null);
   if (!TOOL) {
     $('agentHead').innerHTML = '<div class="big-icon">❓</div><div><h1>未找到 Agent「' + esc(TOOL_ID) +
@@ -340,6 +343,7 @@ async function send() {
     const bubble = div.querySelector('.chat-bubble');
     const r = await fetch('/api/chat', { method:'POST', headers:{'Content-Type':'application/json'},
       body: JSON.stringify({ messages: history.slice(-11),
+        platform: PLATFORM_ID,
         tool: TOOL && TOOL.id!=='general' ? { name:TOOL.name, description:TOOL.description||'', reply:TOOL.reply||'' } : null,
         files: files.map(f => ({ id:f.id, name:f.name })) }) });
     const data = await r.json().catch(()=>({}));

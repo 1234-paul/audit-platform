@@ -334,7 +334,11 @@ async function api(path, opts){
 /* ================= 侧边栏 ================= */
 async function loadList(){
   const q = $('q').value.trim();
-  const d = await api('/api/wiki' + (q ? '?q=' + encodeURIComponent(q) : ''));
+  let pfid = 'general';
+  try { pfid = localStorage.getItem('audit_platform_id') || 'general'; } catch (e) {}
+  const qs = ['platform=' + encodeURIComponent(pfid)];
+  if (q) qs.push('q=' + encodeURIComponent(q));
+  const d = await api('/api/wiki?' + qs.join('&'));
   window.__pages = d.pages || [];
   $('pgCount').textContent = d.count;
   const cats = {};

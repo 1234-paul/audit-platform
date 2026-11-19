@@ -292,7 +292,10 @@ function buildContext(query, opt = {}) {
     const block = '\n--- 来源：《' + h.title + '》（' + h.docName + '，片段 ' + (h.chunk + 1) + '）---\n' + h.text;
     if (out.length + block.length > maxChars) break;
     out += block;
-    used.push({ docId: h.docId, title: h.title, name: h.docName, chunk: h.chunk, score: h.score });
+    used.push({
+      docId: h.docId, title: h.title, name: h.docName, docName: h.docName,
+      chunk: h.chunk, score: h.score, category: h.category, tags: h.tags,
+    });
   }
   return { text: out, hits: used, tokens: res.tokens };
 }

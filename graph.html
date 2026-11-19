@@ -461,7 +461,9 @@ $('btnCenter').onclick = () => {
 
 /* ---------- 加载 ---------- */
 async function load() {
-  const r = await fetch('/api/wiki/graph');
+  let pf = 'general';
+  try { pf = localStorage.getItem('audit_platform_id') || 'general'; } catch (e) {}
+  const r = await fetch('/api/wiki/graph?platform=' + encodeURIComponent(pf));
   const d = await r.json();
   NODES = d.nodes.map(n => ({ ...n }));
   EDGES = d.edges;

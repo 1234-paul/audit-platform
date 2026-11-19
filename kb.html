@@ -148,13 +148,18 @@ const fmtSize = n => n > 1048576 ? (n/1048576).toFixed(1)+'MB' : Math.max(1, Mat
 const fmtTime = t => { const d = new Date(t); return d.toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}); };
 const STATES = { ok:['已索引',''], 'need-convert':['需转 CSV','tag warn'], archived:['未索引','tag warn'] };
 
+/* 平台上下文（从 localStorage 读，避免多引一份 platform.js） */
+function currentPlatform() {
+  try { return localStorage.getItem('audit_platform_id') || 'general'; } catch (e) { return 'general'; }
+}
+
 let ALL = [], ACTIVE_CAT = '全部';
 
 function setStatus(msg, cls) { const s = $('status'); s.textContent = msg; s.className = cls || ''; }
 
 async function loadDocs() {
   try {
-    const r = await fetch('/api/kb');
+  const r = await fetch('/api/kb?platform=' + encodeURIComponent(currentPlatform()));
     const d = await r.json();
     if (!r.ok || !d.ok) throw new Error(d.error || ('HTTP ' + r.status));
     ALL = d.docs || [];
