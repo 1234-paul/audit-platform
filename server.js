@@ -21,6 +21,12 @@ function loadArchitecture() {
   catch (e) { return null; }
 }
 const scenarioRunner = require('./scenario-runner');
+const customAgents = require('./custom-agents');
+const compParamsFile = require('path').join(__dirname, 'component-params.json');
+function loadComponentParams() {
+  try { return JSON.parse(fs.readFileSync(compParamsFile, 'utf8')).params || {}; }
+  catch (e) { return {}; }
+}
 
 function componentLabel(id) {
   const a = loadArchitecture();
@@ -141,10 +147,32 @@ async function handleChat(req, res) {
 
   /* ---- 场景编排执行（三层架构的 L2 落地）---- */
   let scenarioRun = null;
+  /* 自定义 Agent 优先：把 steps 映射成临时场景 */
+  let effScenario = null;
+  if (payload.agentId) {
+    const ag = customAgents.get(payload.agentId);
+    if (ag && ag.enabled !== false) {
+      effScenario = {
+        id: ag.id, name: ag.name, goal: ag.goal,
+        components: (ag.steps || []).map(s => s.component),
+        outputs: ['按自定义链路输出'],
+        customParams: (ag.steps || []).reduce((m, s) => {
+          m[s.component] = Object.assign({}, m[s.component] || {}, s.params || {});
+          return m;
+        }, {}),
+        systemPrompt: ag.systemPrompt,
+      };
+    }
+  }
   if (payload.scenarioId) {
     const archData = loadArchitecture();
     const sc = archData && (archData.scenarios || []).find(s => s.id === payload.scenarioId);
-    if (sc) {
+    if (sc) effScenario = sc;
+  }
+
+  if (effScenario) {
+    const sc = effScenario;
+    {
       const lastUser = [...messages].reverse().find(m => m.role === 'user');
       const q = lastUser ? String(lastUser.content || '') : '';
       const allowed = pf ? (pf.kbCategories && pf.kbCategories !== '*' ? pf.kbCategories : null) : null;
@@ -163,6 +191,7 @@ async function handleChat(req, res) {
         query: q,
         files: fileMeta,
         allowedCategories: allowed,
+        params: sc.customParams || {},
         callLLM: null,   /* 由下方统一调用，避免重复请求 */
       });
       scenarioRun = {
@@ -184,6 +213,10 @@ async function handleChat(req, res) {
         + (scenarioRun.pending.length ? '\n【尚缺材料】' + scenarioRun.pending.join('；') : '')
         + '\n\n要求：基于上述组件实际产出的结果作答，说明每个组件做了什么、得出什么；'
         + '若组件提示缺少材料，明确告诉用户需要补充哪些字段或文件；不要编造未提供的具体数值。';
+      /* 自定义 Agent 的专属提示词 */
+      if (sc.systemPrompt) {
+        system += '\n\n【该智能体的角色设定】\n' + String(sc.systemPrompt).slice(0, 2000);
+      }
     }
   }
   // ---- 附件上下文 ----
@@ -288,6 +321,69 @@ http.createServer((req, res) => {
 
   // ---- 工具注册表 ----
   // ---- 三层架构视图 ----
+  // ---- 智能体编排：组件库（含参数契约）----
+  if (u.pathname === '/api/builder/components' && req.method === 'GET') {
+    const a = loadArchitecture() || { components: [], scenarios: [] };
+    const params = loadComponentParams();
+    const impl = Object.keys(scenarioRunner.IMPL);
+    const usage = new Map();
+    for (const s of a.scenarios || []) {
+      for (const cid of s.components || []) {
+        if (!usage.has(cid)) usage.set(cid, []);
+        usage.get(cid).push(s.name);
+      }
+    }
+    return sendJSON(res, 200, {
+      ok: true,
+      components: (a.components || []).map(c => ({
+        ...c,
+        executable: impl.includes(c.id),
+        params: params[c.id] || [],
+        usedInScenarios: usage.get(c.id) || [],
+      })),
+      groups: [...new Set((a.components || []).map(c => c.group))],
+    });
+  }
+
+  // ---- 自定义智能体 CRUD ----
+  if (u.pathname === '/api/agents' && req.method === 'GET') {
+    const oneId = u.searchParams.get('id');
+    if (oneId) {
+      const a = customAgents.get(oneId);
+      return sendJSON(res, a ? 200 : 404, a ? { ok: true, agent: a } : { error: 'not found' });
+    }
+    const pf = u.searchParams.get('platform');
+    let list = customAgents.list();
+    if (pf) list = list.filter(a => a.platform === pf);
+    return sendJSON(res, 200, { ok: true, agents: list });
+  }
+
+  if (u.pathname === '/api/agents' && (req.method === 'POST' || req.method === 'PUT' || req.method === 'DELETE')) {
+    (async () => {
+      try {
+        if (req.method === 'DELETE') {
+          const id = u.searchParams.get('id') || '';
+          const ok = customAgents.remove(id);
+          return sendJSON(res, ok ? 200 : 404, ok ? { ok: true } : { error: 'not found' });
+        }
+        const body = JSON.parse(await readBody(req, 1e6));
+        if (body.action === 'duplicate') {
+          const a = customAgents.duplicate(body.id);
+          return sendJSON(res, a ? 200 : 404, a ? { ok: true, agent: a } : { error: 'not found' });
+        }
+        if (req.method === 'PUT' || body.id) {
+          const a = customAgents.update(body.id, body);
+          return sendJSON(res, a ? 200 : 404, a ? { ok: true, agent: a } : { error: 'not found' });
+        }
+        const a = customAgents.create(body);
+        return sendJSON(res, 200, { ok: true, agent: a });
+      } catch (e) {
+        return sendJSON(res, 400, { error: String(e.message || e) });
+      }
+    })();
+    return;
+  }
+
   if (u.pathname === '/api/architecture' && req.method === 'GET') {
     const arch = loadArchitecture();
     if (!arch) return sendJSON(res, 500, { error: 'architecture.json 缺失或格式错误' });

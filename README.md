@@ -70,6 +70,47 @@ node server.js
 - 存储：`kb/wiki/pages/<slug>.json` + `kb/wiki/revisions/<slug>/`，纯文件，可 git 管理
 - Markdown 渲染器内置（不依赖 CDN），离线可用
 
+## 智能体编排平台
+
+用户可自主编排智能体：从组件库拖拽组件、配置参数、保存并试运行。
+
+**地址**：`/builder.html`
+
+### 界面
+
+三栏：左侧组件库（13 个，按分组着色）、中间编排画布、右侧配置与实时预览。
+
+### 操作
+
+1. 从左侧点击 `+` 或拖拽组件进入链路
+2. 拖拽已入链路组件可调整顺序，或点上/下移
+3. 每个组件展开自己的参数（`component-params.json` 定义）
+4. 右侧填写名称、图标、所属应用、目标、角色提示词
+5. `保存` 落盘到 `custom-agents/<id>.json`，`试运行` 直接执行链路
+
+### 校验规则
+
+- 名称必填，≤ 40 字
+- 至少 1 个组件，最多 12 个
+- 同一链路内组件不可重复
+- 组件 id 必须存在于 `architecture.json`
+
+### 接口
+
+| 接口 | 说明 |
+|---|---|
+| `GET /api/builder/components` | 组件库（含参数契约、可执行性、使用统计） |
+| `GET /api/agents` | 智能体列表；`?id=` 取单个；`?platform=` 筛选 |
+| `POST /api/agents` | 创建 |
+| `PUT /api/agents` | 更新（body 带 id） |
+| `DELETE /api/agents?id=` | 删除 |
+| `POST /api/agents` `{action:"duplicate",id}` | 复制 |
+
+### 执行
+
+对话请求带 `agentId` 时，按该智能体的 `steps` 米建临时场景并执行组件链，
+`steps[].params` 会合并进 `ctx.params` 供组件消费。角色提示词追加到系统提示。
+
 ## 平台体系（一套底座 + 三个垂直领域）
 
 ```

@@ -58,13 +58,14 @@ IMPL['c.clean'] = async (ctx) => ({
 /* 数据查询：按场景输出可执行筛查规则 */
 IMPL['c.query'] = async (ctx) => {
   const rules = ctx.scenario?.rules || [];
+  const p = ctx.params || {};
   return {
     status: 'ready',
     output: rules.length
       ? `已准备 ${rules.length} 条筛查规则：${rules.map(r => r.name).join('、')}`
-      : '按场景默认规则筛查',
+      : `筛查参数：门槛 ${Number(p.threshold || 4000000).toLocaleString()} 元 · 窗口 ${p.windowDays || 90} 天 · 最少 ${p.minCount || 2} 笔 · 分组 ${p.groupBy || '采购人,供应商'}`,
     needs: [],
-    data: { rules },
+    data: { rules, params: p },
   };
 };
 
@@ -98,11 +99,16 @@ IMPL['c.kb'] = async (ctx) => {
   if (!kb || !q.trim()) {
     return { status: 'ready', output: '未检索（无查询词）', needs: [], data: { hits: [] } };
   }
-  const allowed = ctx.allowedCategories || null;
-  const ctxOr = kb.buildContext(q, { topK: 12, maxChars: 20000 });
+  const p = ctx.params || {};
+  let allowed = ctx.allowedCategories || null;
+  if (p.categories && String(p.categories).trim()) {
+    allowed = String(p.categories).split(/[,，\s]+/).filter(Boolean);
+  }
+  const wantK = Math.max(1, Math.min(20, Number(p.topK) || 5));
+  const ctxOr = kb.buildContext(q, { topK: Math.max(12, wantK * 3), maxChars: 20000 });
   let hits = (ctxOr.hits || []);
   if (allowed) hits = hits.filter(h => allowed.includes(h.category || '未分类'));
-  hits = hits.slice(0, 5);
+  hits = hits.slice(0, wantK);
   return {
     status: hits.length ? 'done' : 'warn',
     output: hits.length
@@ -140,11 +146,12 @@ IMPL['c.scope'] = async () => ({ status: 'skip', output: '平台范围已限定'
 IMPL['c.wiki'] = async () => ({ status: 'skip', output: '知识组织已就绪', needs: [], data: {} });
 
 /* ---------- 编排执行 ---------- */
-async function runScenario({ scenario, platform, query, files, allowedCategories, callLLM, onStep }) {
+async function runScenario({ scenario, platform, query, files, allowedCategories, callLLM, onStep, params }) {
   const ctx = {
     scenario, platform, query,
     files: files || [],
     allowedCategories: allowedCategories || null,
+    params: params || {},
     callLLM,
     trace: [],
   };

@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "note": "组件参数契约：编排器用此渲染配置表单，run(ctx) 用 ctx.params 消费。",
+  "params": {
+    "c.collect": [
+      { "key": "source", "label": "数据来源", "type": "select", "options": ["上传文件", "粘贴表格", "系统对接"], "default": "上传文件" },
+      { "key": "required", "label": "必需字段", "type": "text", "default": "供应商名称,合同金额,签订日期", "hint": "逗号分隔" }
+    ],
+    "c.parse": [
+      { "key": "formats", "label": "解析格式", "type": "text", "default": "xlsx,docx,pdf,txt,csv" },
+      { "key": "ocr", "label": "扫描件 OCR", "type": "select", "options": ["关闭", "开启"], "default": "关闭" }
+    ],
+    "c.clean": [
+      { "key": "dedupe", "label": "去重键", "type": "text", "default": "供应商名称" },
+      { "key": "amountType", "label": "金额转数值", "type": "select", "options": ["是", "否"], "default": "是" }
+    ],
+    "c.query": [
+      { "key": "threshold", "label": "金额门槛", "type": "number", "default": 4000000, "hint": "施工 400 万 / 货物 200 万 / 服务 100 万" },
+      { "key": "windowDays", "label": "时间窗口(天)", "type": "number", "default": 90 },
+      { "key": "minCount", "label": "最少笔数", "type": "number", "default": 2 },
+      { "key": "groupBy", "label": "分组维度", "type": "text", "default": "采购人,供应商" }
+    ],
+    "c.stat": [
+      { "key": "metrics", "label": "统计指标", "type": "text", "default": "金额分布,时间聚集度,阈值触及率" },
+      { "key": "topN", "label": "Top N", "type": "number", "default": 10 }
+    ],
+    "c.graph": [
+      { "key": "dims", "label": "关联维度", "type": "text", "default": "股东,法定代表人,地址,联系方式" },
+      { "key": "depth", "label": "穿透层数", "type": "number", "default": 2 }
+    ],
+    "c.rule": [
+      { "key": "strict", "label": "严格匹配", "type": "select", "options": ["模糊", "严格"], "default": "模糊" }
+    ],
+    "c.kb": [
+      { "key": "topK", "label": "召回条数", "type": "number", "default": 5 },
+      { "key": "maxChars", "label": "上下文上限", "type": "number", "default": 6000 },
+      { "key": "categories", "label": "限定分类", "type": "text", "default": "", "hint": "留空=平台范围" }
+    ],
+    "c.llm": [
+      { "key": "model", "label": "模型", "type": "select", "options": ["fast", "max"], "default": "fast" },
+      { "key": "temperature", "label": "温度", "type": "number", "default": 0.3 }
+    ],
+    "c.doc": [
+      { "key": "docType", "label": "文书类型", "type": "select", "options": ["审计报告", "工作底稿", "整改清单", "疑点清单"], "default": "疑点清单" },
+      { "key": "withEvidence", "label": "附证据索引", "type": "select", "options": ["是", "否"], "default": "是" }
+    ],
+    "c.work": [],
+    "c.scope": [],
+    "c.wiki": []
+  }
+}
