@@ -344,6 +344,84 @@ http.createServer((req, res) => {
     return sendJSON(res, 200, { ok: true, slug, current: page.version, revisions: out });
   }
 
+  // ---- Wiki 关系图谱数据 ----
+  if (u.pathname === '/api/wiki/graph' && req.method === 'GET') {
+    const pages = wiki.listPages();
+    const back = wiki.buildBacklinks(pages);
+    const byTitle = new Map(pages.map(p => [p.title, p]));
+    const bySlug = new Map(pages.map(p => [p.slug, p]));
+    const catCount = {};
+    for (const p of pages) catCount[p.category || '未分类'] = (catCount[p.category || '未分类'] || 0) + 1;
+
+    const nodes = pages.map(p => {
+      const links = wiki.extractLinks(p.markdown);
+      return {
+        id: p.slug,
+        title: p.title,
+        category: p.category || '未分类',
+        tags: p.tags || [],
+        chars: (p.markdown || '').length,
+        version: p.version || 1,
+        backlinks: (back.get(p.slug) || []).length,
+        outlinks: links.length,
+        updatedAt: p.updatedAt,
+      };
+    });
+
+    const edges = [];
+    const seen = new Set();
+    for (const p of pages) {
+      for (const t of wiki.extractLinks(p.markdown)) {
+        const dest = byTitle.get(t) || bySlug.get(wiki.slugify(t));
+        if (!dest) {
+          /* 红链也画出来，标记为悬空目标 */
+          const id = 'missing:' + t;
+          const key = p.slug + '->' + id;
+          if (!seen.has(key)) {
+            seen.add(key);
+            edges.push({ source: p.slug, target: id, kind: 'missing' });
+          }
+          continue;
+        }
+        if (dest.slug === p.slug) continue;
+        const key = p.slug + '->' + dest.slug;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        edges.push({ source: p.slug, target: dest.slug, kind: 'link' });
+      }
+    }
+
+    /* 悬空目标补成节点（灰色虚线） */
+    const missing = [...new Set(edges.filter(e => e.kind === 'missing').map(e => e.target))];
+    for (const m of missing) {
+      nodes.push({
+        id: m,
+        title: m.replace(/^missing:/, ''),
+        category: '__missing__',
+        tags: [],
+        chars: 0,
+        version: 0,
+        backlinks: edges.filter(e => e.target === m).length,
+        outlinks: 0,
+        missing: true,
+      });
+    }
+
+    return sendJSON(res, 200, {
+      ok: true,
+      nodes,
+      edges,
+      categories: Object.entries(catCount).map(([name, count]) => ({ name, count }))
+        .sort((a, b) => b.count - a.count),
+      stats: {
+        pages: pages.length,
+        links: edges.filter(e => e.kind === 'link').length,
+        missing: missing.length,
+        isolated: nodes.filter(n => !n.missing && n.backlinks === 0 && n.outlinks === 0).length,
+      },
+    });
+  }
+
   if (u.pathname === '/api/wiki/vault/scan' && req.method === 'GET') {
     const p = u.searchParams.get('path') || '';
     if (!p) return sendJSON(res, 400, { error: '缺少 path 参数' });
