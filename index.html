@@ -136,6 +136,34 @@ div#pfBarWrap { max-width:1240px; margin:0 auto; padding:16px 24px 0; }
 .chat-titlebar .icon { font-size:15px; }
 .chat-titlebar .right { display:flex; align-items:center; gap:8px; font-weight:400; font-size:12px; color:var(--text-light); }
 
+/* ---- 场景编排条（L2 落地）---- */
+.scn-bar { display:flex; align-items:center; gap:9px; padding:8px 12px; border-top:1px solid var(--border);
+  background:#f8fafd; overflow-x:auto; }
+.scn-bar .scn-label { font-size:11.5px; color:var(--text-light); white-space:nowrap; flex:none; }
+.scn-chips { display:flex; gap:6px; flex-wrap:nowrap; }
+.scn-chip { display:inline-flex; align-items:center; gap:4px; background:#fff; border:1px solid var(--border);
+  border-radius:20px; padding:4px 11px; font-size:12px; cursor:pointer; white-space:nowrap;
+  font-family:inherit; color:var(--text); transition:all .15s; }
+.scn-chip:hover { border-color:var(--primary-2); color:var(--primary-2); }
+.scn-chip.on { background:var(--primary-2); border-color:var(--primary-2); color:#fff; font-weight:500; }
+.scn-chip .ic { font-size:12px; }
+.scn-chip.none { color:var(--text-light); }
+
+/* 组件执行轨迹 */
+.trace { margin:8px 0 0; padding:9px 11px; background:#f7f9fc; border:1px solid #e4ebf5;
+  border-radius:8px; font-size:11.5px; }
+.trace .tr-h { color:var(--primary); font-weight:600; margin-bottom:6px; font-size:11.5px; }
+.trace .tr-step { display:flex; align-items:flex-start; gap:7px; padding:2px 0; line-height:1.5; }
+.trace .tr-dot { width:6px; height:6px; border-radius:50%; margin-top:5px; flex:none; background:#9aa7b8; }
+.trace .tr-dot.done { background:#0e9f6e; }
+.trace .tr-dot.warn, .trace .tr-dot.ready { background:#c27803; }
+.trace .tr-dot.fail, .trace .tr-dot.error { background:#c41e3a; }
+.trace .tr-dot.skip { background:#c3ceda; }
+.trace .tr-nm { font-weight:500; color:#31445e; }
+.trace .tr-out { color:#5b6875; }
+.trace .tr-need { color:#8a6d1f; }
+.trace .tr-foot { margin-top:6px; padding-top:6px; border-top:1px dashed #dde5ef; color:var(--text-light); }
+
 /* Data table */
 .table-wrap { overflow-x:auto; margin:0 -4px; padding:0 4px; }
 .data-table { width:100%; border-collapse:collapse; font-size:13px; min-width:640px; }
@@ -213,6 +241,10 @@ div#pfBarWrap { max-width:1240px; margin:0 auto; padding:16px 24px 0; }
         <span class="right"><a href="/kb.html" style="color:var(--primary-2);text-decoration:none;"><span class="icon">📚</span> 知识库</a> · <a href="/wiki.html" style="color:var(--primary-2);text-decoration:none;"><span class="icon">📖</span> Wiki</a> · <span class="icon">⚡</span>Agent 模式 · <span id="engineBadge">连接大模型…</span></span>
       </div>
       <div class="chat-messages" id="chatMessages"></div>
+      <div class="scn-bar" id="scnBar">
+        <span class="scn-label">场景</span>
+        <div class="scn-chips" id="scnChips"></div>
+      </div>
       <div class="chat-input-row">
         <textarea id="chatInput" placeholder="输入审计问题，或点击左侧 Agent 工具…（Enter 发送，Shift+Enter 换行）"></textarea>
         <button class="send-btn" id="sendBtn"><span class="icon">➤</span>发送</button>
@@ -289,11 +321,85 @@ function renderTools() {
 const chatBox = document.getElementById("chatMessages");
 const chatInput = document.getElementById("chatInput");
 
+/* ============ 场景编排（L2）============ */
+let SCENARIOS = [];
+let ACTIVE_SCN = null;
+
+async function loadScenarios() {
+  try {
+    const r = await fetch('/api/architecture');
+    const d = await r.json();
+    if (!d.ok) return;
+    const pfid = (window.AuditPlatform ? window.AuditPlatform.id : 'general');
+    SCENARIOS = (d.scenarios || []).filter(s => s.app === pfid);
+  } catch (e) { SCENARIOS = []; }
+  renderScnChips();
+}
+
+/* 等待平台初始化完成后再加载场景（避免拿不到平台 id） */
+function lockScenarios() {
+  let tries = 0;
+  const tick = () => {
+    if (window.AuditPlatform && window.AuditPlatform.current) { loadScenarios(); return; }
+    if (++tries > 40) { loadScenarios(); return; }
+    setTimeout(tick, 100);
+  };
+  tick();
+}
+
+function renderScnChips() {
+  const el = document.getElementById('scnChips');
+  if (!el) return;
+  const chips = ['<button class="scn-chip none' + (!ACTIVE_SCN ? ' on' : '') + '" data-scn="">自由提问</button>'];
+  for (const s of SCENARIOS) {
+    chips.push('<button class="scn-chip' + (ACTIVE_SCN === s.id ? ' on' : '') + '" data-scn="' + esc(s.id) + '"'
+      + ' title="' + esc(s.goal || '') + '"><span class="ic">' + (s.icon || '🎯') + '</span>'
+      + esc(s.name) + '</button>');
+  }
+  el.innerHTML = chips.join('');
+  el.querySelectorAll('.scn-chip').forEach(b => {
+    b.onclick = () => {
+      ACTIVE_SCN = b.dataset.scn || null;
+      renderScnChips();
+      const s = SCENARIOS.find(x => x.id === ACTIVE_SCN);
+      if (s) {
+        chatInput.placeholder = '针对「' + s.name + '」提问，例如：' + (s.goal || '需要怎么做？');
+        chatBox.innerHTML = '';
+        addMsg('bot', '**已选择场景：' + (s.icon || '') + ' ' + s.name + '**\n\n' + (s.goal || '')
+          + '\n\n**执行链路**（发送后按此顺序实际运行）：\n'
+          + (s.components || []).map((c, i) => (i + 1) + '. ' + c).join('\n')
+          + '\n\n**交付物**：' + (s.outputs || []).join('、')
+          + '\n\n上传数据或直接描述情况，我会按这个链路逐组件执行并给出结果。');
+      } else {
+        chatInput.placeholder = '输入审计问题，或点击左侧 Agent 工具…（Enter 发送，Shift+Enter 换行）';
+      }
+    };
+  });
+}
+
+function renderTrace(scn) {
+  if (!scn || !scn.steps || !scn.steps.length) return '';
+  const icon = { done: '✓', warn: '!', ready: '·', fail: '✗', error: '✗', skip: '–' };
+  const rows = scn.steps.map(s => {
+    const needs = (s.needs && s.needs.length)
+      ? '<div class="tr-need">→ 需补充：' + esc(s.needs.join('；')) + '</div>' : '';
+    return '<div class="tr-step"><span class="tr-dot ' + esc(s.status) + '"></span>'
+      + '<div><span class="tr-nm">' + esc(s.id) + '</span> '
+      + '<span class="tr-out">' + esc(s.output) + '</span>' + needs + '</div></div>';
+  }).join('');
+  const pending = scn.pending && scn.pending.length
+    ? '<div class="tr-foot">⚠ 尚缺材料：' + esc(scn.pending.join('；')) + '</div>' : '';
+  return '<div class="trace"><div class="tr-h">🎯 场景执行轨迹 · ' + esc(scn.name) + '</div>'
+    + rows + pending + '</div>';
+}
+
 /* 平台切换：重渲染工具、更新标题与欢迎语 */
 if (window.AuditPlatform) {
   window.AuditPlatform.onChange(async p => {
     /* 重新拉取该平台的工具集（含专属 Agent） */
     try { await loadRegistry(); } catch (e) {}
+    ACTIVE_SCN = null;
+    try { await loadScenarios(); } catch (e) {}
     const brand = document.querySelector('.brand');
     if (brand) brand.innerHTML = '<span class="icon">' + (p.icon || '🛡') + '</span>' + p.name
       + ' <span style="font-weight:400;opacity:.7;font-size:13px;">' + (p.short || '') + '</span>';
@@ -382,12 +488,14 @@ async function llmReply(userText, tool) {
       body: JSON.stringify({
         messages: msgs,
         platform: (window.AuditPlatform ? window.AuditPlatform.id : 'general'),
+        scenarioId: ACTIVE_SCN || null,
         tool: tool ? { name: tool.name, description: tool.description || '', reply: tool.reply || '' } : null
       })
     });
     const data = await r.json().catch(() => ({}));
     if (!r.ok || !data.ok) throw new Error(data.error || ('HTTP ' + r.status));
-    bubble.innerHTML = md(data.text) +
+    bubble.innerHTML = (data.scenario ? renderTrace(data.scenario) : '') +
+      md(data.text) +
       kbFooter(data.kb) +
       '<p style="font-size:11px;color:var(--text-light);margin-top:6px;">🤖 ' + esc(data.model) + '</p>';
   } catch (e) {
@@ -451,6 +559,7 @@ function tickClock(){
 renderLeads(); renderRecent(); tickClock(); setInterval(tickClock, 1000);
 loadRegistry().then(() => {
   probeLLM();
+  lockScenarios();
   const welcome = '### 🧰 审计智能助手\n\n工具库共 **' + REGISTRY.tools.length + '** 个工具（' +
     REGISTRY.categories.length + ' 类），当前启用 **' + enabledTools().length + '** 个。已接入大模型（qwen3.8-flash），可自由提问审计业务问题。\n\n- 左侧点击工具名带工具上下文调用\n- 输入场景关键词自动匹配\n- [管理工具库 →](/tools.html) 可启用/停用、编辑或新增工具\n\n试试：**围标分析** ｜ **发票连号** ｜ **补贴冒领比对** ｜ **生成审计日报**';
   addMsg('bot', welcome);

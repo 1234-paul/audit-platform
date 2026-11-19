@@ -20,6 +20,13 @@ function loadArchitecture() {
   try { return JSON.parse(fs.readFileSync(archFile, 'utf8')); }
   catch (e) { return null; }
 }
+const scenarioRunner = require('./scenario-runner');
+
+function componentLabel(id) {
+  const a = loadArchitecture();
+  const c = a && (a.components || []).find(x => x.id === id);
+  return c ? (c.icon + ' ' + c.name) : id;
+}
 function loadPlatformAgents() {
   try {
     const raw = JSON.parse(fs.readFileSync(agentsFile, 'utf8'));
@@ -131,6 +138,54 @@ async function handleChat(req, res) {
       + (payload.tool.description ? '说明：' + payload.tool.description + '。' : '')
       + (payload.tool.reply ? '该工具的既有分析模板如下，请在此基础上结合用户输入展开、不要原样照抄：\n' + String(payload.tool.reply).slice(0, 2000) : '');
   }
+
+  /* ---- 场景编排执行（三层架构的 L2 落地）---- */
+  let scenarioRun = null;
+  if (payload.scenarioId) {
+    const archData = loadArchitecture();
+    const sc = archData && (archData.scenarios || []).find(s => s.id === payload.scenarioId);
+    if (sc) {
+      const lastUser = [...messages].reverse().find(m => m.role === 'user');
+      const q = lastUser ? String(lastUser.content || '') : '';
+      const allowed = pf ? (pf.kbCategories && pf.kbCategories !== '*' ? pf.kbCategories : null) : null;
+
+      /* 附件读取：交给组件层使用 */
+      const atts = Array.isArray(payload.files) ? payload.files.slice(0, 5) : [];
+      const fileMeta = [];
+      for (const f of atts) {
+        const m = loadUpload(f && f.id);
+        if (m) fileMeta.push({ name: m.name, kind: m.kind, size: m.size, text: m.text });
+      }
+
+      const runRes = await scenarioRunner.runScenario({
+        scenario: sc,
+        platform: pf,
+        query: q,
+        files: fileMeta,
+        allowedCategories: allowed,
+        callLLM: null,   /* 由下方统一调用，避免重复请求 */
+      });
+      scenarioRun = {
+        id: sc.id, name: sc.name, goal: sc.goal,
+        steps: runRes.steps.map(s => ({
+          id: s.id, status: s.status, output: s.output, ms: s.ms,
+          needs: s.needs || [],
+        })),
+        evidence: runRes.steps.flatMap(s => s.evidence || []),
+        pending: runRes.steps.flatMap(s => s.needs || []),
+      };
+
+      /* 把场景上下文注入提示词，让模型基于真实执行结果作答 */
+      system += '\n\n【当前执行的审计场景：' + sc.name + '】\n目标：' + (sc.goal || '') + '\n'
+        + '组件执行链路（按顺序，已实际运行）：\n'
+        + runRes.steps.map((s, i) => `${i + 1}. ${componentLabel(s.id)} → ${s.status}：${s.output}`).join('\n')
+        + (sc.knowledge && sc.knowledge.length ? '\n知识范围限定：' + sc.knowledge.join('、') : '')
+        + (sc.outputs && sc.outputs.length ? '\n应交付成果：' + sc.outputs.join('、') : '')
+        + (scenarioRun.pending.length ? '\n【尚缺材料】' + scenarioRun.pending.join('；') : '')
+        + '\n\n要求：基于上述组件实际产出的结果作答，说明每个组件做了什么、得出什么；'
+        + '若组件提示缺少材料，明确告诉用户需要补充哪些字段或文件；不要编造未提供的具体数值。';
+    }
+  }
   // ---- 附件上下文 ----
   const atts = Array.isArray(payload.files) ? payload.files.slice(0, 5) : [];
   for (const f of atts) {
@@ -186,7 +241,10 @@ async function handleChat(req, res) {
     const data = await r.json().catch(() => ({}));
     if (!r.ok) return sendJSON(res, r.status, { error: (data && data.error && data.error.message) || ('upstream HTTP ' + r.status) });
     const text = (data.content || []).filter(b => b.type === 'text').map(b => b.text).join('\n') || '（模型未返回文本内容）';
-    return sendJSON(res, 200, { ok: true, model, text, usage: data.usage || null, kb: kbHits });
+    return sendJSON(res, 200, {
+      ok: true, model, text, usage: data.usage || null, kb: kbHits,
+      ...(scenarioRun ? { scenario: scenarioRun } : {}),
+    });
   } catch (e) {
     const msg = e.name === 'TimeoutError' ? '上游模型超时（300s）' : String(e.message || e);
     return sendJSON(res, 502, { error: 'LLM upstream failed: ' + msg });
