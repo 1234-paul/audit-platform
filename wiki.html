@@ -143,6 +143,7 @@ a.wl.new:hover { background:#fdf3f4; }
   <aside class="side">
     <h3><span>页面</span><span id="pgCount" class="v"></span></h3>
     <input type="search" id="q" placeholder="搜索页面…">
+    <button class="btn" id="btnImport" style="width:100%;padding:4px 8px;font-size:11.5px;margin-bottom:8px">📥 导入 Obsidian 库</button>
     <div id="pageList"></div>
   </aside>
 
@@ -198,6 +199,41 @@ a.wl.new:hover { background:#fdf3f4; }
 </div>
 
 <div class="toast" id="toast"></div>
+
+<div id="impMask" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:200;align-items:center;justify-content:center">
+  <div style="background:#fff;border-radius:14px;width:min(760px,92vw);max-height:84vh;display:flex;flex-direction:column;box-shadow:0 20px 50px rgba(0,0,0,.25)">
+    <div style="padding:16px 20px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center">
+      <div>
+        <div style="font-size:16px;font-weight:600;color:var(--primary)">导入 Obsidian 库</div>
+        <div style="font-size:12px;color:var(--text-light);margin-top:2px">按文件夹映射分类，保留 [[双链]]，frontmatter 标签自动识别</div>
+      </div>
+      <button class="btn" id="impClose">关闭</button>
+    </div>
+    <div style="padding:16px 20px;overflow:auto;flex:1">
+      <div class="fld">
+        <label>库路径（含 .obsidian 的文件夹）</label>
+        <input id="impPath" placeholder="例如 D:\Notes\MyVault">
+      </div>
+      <div style="display:flex;gap:10px;align-items:center;margin:10px 0 14px;font-size:12.5px">
+        <label style="display:flex;align-items:center;gap:5px;cursor:pointer">
+          <input type="radio" name="impMode" value="update" checked> 已存在则更新（推荐）
+        </label>
+        <label style="display:flex;align-items:center;gap:5px;cursor:pointer">
+          <input type="radio" name="impMode" value="skip"> 已存在则跳过
+        </label>
+        <label style="display:flex;align-items:center;gap:5px;cursor:pointer">
+          <input type="radio" name="impMode" value="create"> 仅新建不覆盖
+        </label>
+      </div>
+      <div style="display:flex;gap:8px;margin-bottom:12px">
+        <button class="btn primary" id="impScan">扫描预览</button>
+        <button class="btn" id="impRun" disabled>开始导入</button>
+      </div>
+      <div id="impMsg" style="font-size:12.5px;color:var(--text-light);margin-bottom:10px"></div>
+      <div id="impList" style="max-height:320px;overflow:auto;border:1px solid var(--border);border-radius:8px"></div>
+    </div>
+  </div>
+</div>
 <script>
 /* ================= 基础 ================= */
 const $ = id => document.getElementById(id);
@@ -546,6 +582,71 @@ $('fBody').addEventListener('keydown', e => {
   const slug = new URLSearchParams(location.search).get('slug');
   if (slug) { try { await openPage(slug); } catch(e) { toast('页面不存在'); } }
 })();
+
+/* ================= Obsidian 导入 ================= */
+let IMP_SCAN = null;
+
+function impMode(){
+  const el = document.querySelector('input[name="impMode"]:checked');
+  return el ? el.value : 'update';
+}
+
+$('btnImport').onclick = () => {
+  $('impMask').style.display = 'flex';
+  $('impPath').focus();
+};
+$('impClose').onclick = () => { $('impMask').style.display = 'none'; };
+$('impMask').onclick = e => { if (e.target === $('impMask')) $('impMask').style.display = 'none'; };
+
+$('impScan').onclick = async () => {
+  const p = $('impPath').value.trim();
+  if (!p) { toast('请填写库路径'); return; }
+  $('impMsg').textContent = '扫描中…';
+  $('impList').innerHTML = '';
+  $('impRun').disabled = true;
+  try {
+    const d = await api('/api/wiki/vault/scan?path=' + encodeURIComponent(p));
+    IMP_SCAN = d;
+    $('impMsg').innerHTML = '路径：<code>' + esc(d.root) + '</code> · 发现 <b>' + d.scanned + '</b> 个 .md，可导入 <b>' + d.count + '</b> 篇'
+      + (d.errors && d.errors.length ? ' · <span style="color:var(--accent)">' + d.errors.length + ' 个异常</span>' : '');
+    const rows = d.items.map(it =>
+      '<div style="padding:6px 10px;border-bottom:1px solid #f1f4f8;font-size:12.5px;display:flex;gap:8px;align-items:center">'
+      + '<span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(it.title) + '</span>'
+      + (it.folder ? '<span style="color:var(--text-light);font-size:11px">' + esc(it.folder) + '</span>' : '')
+      + '<span style="color:var(--text-light);font-size:11px">' + it.chars + '字</span>'
+      + (it.exists ? '<span class="tag" style="font-size:10.5px">已存在</span>' : '<span class="tag" style="font-size:10.5px;background:#eafaf3;color:#0e9f6e;border-color:#c7efdd">新建</span>')
+      + '</div>').join('');
+    $('impList').innerHTML = rows || '<div style="padding:16px;text-align:center;color:var(--text-light);font-size:12.5px">没有可导入的 .md 文件</div>';
+    $('impRun').disabled = !d.count;
+  } catch (e) {
+    $('impMsg').innerHTML = '<span style="color:var(--accent)">' + esc(e.message) + '</span>';
+  }
+};
+
+$('impRun').onclick = async () => {
+  const p = $('impPath').value.trim();
+  if (!p) return;
+  $('impRun').disabled = true;
+  $('impMsg').textContent = '导入中，请稍候…';
+  try {
+    const r = await api('/api/wiki/vault/import', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path: p, mode: impMode() }),
+    });
+    $('impMsg').innerHTML = '✅ 新建 <b>' + r.created.length + '</b> · 更新 <b>' + r.updated.length
+      + '</b> · 跳过 <b>' + r.skipped.length + '</b> · 失败 <b>' + r.failed.length
+      + '</b> · 已重建索引 <b>' + r.indexed + '</b> 页';
+    if (r.failed.length) {
+      $('impList').innerHTML = r.failed.map(f =>
+        '<div style="padding:6px 10px;font-size:12px;color:var(--accent)">' + esc(f.title) + ' — ' + esc(f.reason) + '</div>').join('');
+    }
+    await loadList();
+    toast('导入完成');
+  } catch (e) {
+    $('impMsg').innerHTML = '<span style="color:var(--accent)">导入失败：' + esc(e.message) + '</span>';
+    $('impRun').disabled = false;
+  }
+};
 </script>
 </body>
 </html>

@@ -190,3 +190,146 @@ module.exports = {
   createPage, updatePage, deletePage, importFromDocument,
   extractLinks, buildBacklinks, saveRevision,
 };
+
+/* ================= Obsidian 库导入 ================= */
+
+/* 解析 YAML frontmatter（只处理常用字段，不引入依赖） */
+function parseFrontmatter(raw) {
+  const text = String(raw || '');
+  const m = text.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
+  if (!m) return { body: text, meta: {} };
+  const meta = {};
+  for (const line of m[1].split(/\r?\n/)) {
+    const kv = line.match(/^([A-Za-z_][\w-]*)\s*:\s*(.*)$/);
+    if (!kv) continue;
+    const key = kv[1].trim();
+    let val = kv[2].trim();
+    if (!val) { meta[key] = []; continue; }
+    /* 行内数组 [a, b] */
+    if (/^\[.*\]$/.test(val)) {
+      meta[key] = val.slice(1, -1).split(',').map(s => s.trim().replace(/^["']|["']$/g, '')).filter(Boolean);
+      continue;
+    }
+    meta[key] = val.replace(/^["']|["']$/g, '');
+  }
+  return { body: text.slice(m[0].length), meta };
+}
+
+/* Obsidian 语法 → 普通 Markdown（保留双链） */
+function normalizeObsidian(body) {
+  let s = String(body || '');
+  /* 图片嵌入 ![[x.png]] → 纯文本占位，避免污染检索 */
+  s = s.replace(/!\[\[([^\]]+)\]\]/g, (m, t) => `（嵌入文件：${t.trim()}）`);
+  /* callout > [!note] 标题 → 引用块 */
+  s = s.replace(/^>\s*\[!\w+\]\s*(.*)$/gm, (m, t) => '> **' + (t || '提示') + '**');
+  /* 块引用 ^blockid */
+  s = s.replace(/\s+\^[a-zA-Z0-9-]+$/gm, '');
+  /* 高亮 ==text== → 加粗 */
+  s = s.replace(/==([^=]+)==/g, '**$1**');
+  /* 注释 %%...%% */
+  s = s.replace(/%%[\s\S]*?%%/g, '');
+  return s.trim();
+}
+
+/* 扫描库目录，返回待导入清单（不写盘） */
+function scanVault(vaultPath, opts = {}) {
+  const root = path.resolve(vaultPath);
+  if (!fs.existsSync(root)) throw new Error('路径不存在：' + root);
+  const st = fs.statSync(root);
+  if (!st.isDirectory()) throw new Error('不是目录：' + root);
+
+  const SKIP_DIR = new Set(['.obsidian', '.trash', '.git', 'node_modules', '.DS_Store']);
+  const items = [];
+  const errors = [];
+  let scanned = 0;
+
+  const walk = (dir, depth) => {
+    if (depth > (opts.maxDepth || 8)) return;
+    let ents;
+    try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { return; }
+    for (const e of ents) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) {
+        if (SKIP_DIR.has(e.name) || e.name.startsWith('.')) continue;
+        walk(p, depth + 1);
+        continue;
+      }
+      if (!e.name.toLowerCase().endsWith('.md')) continue;
+      scanned++;
+      try {
+        const raw = fs.readFileSync(p, 'utf8');
+        const { body, meta } = parseFrontmatter(raw);
+        const rel = path.relative(root, p);
+        const folder = path.dirname(rel);
+        const title = path.basename(e.name, '.md');
+        const md = normalizeObsidian(body);
+        if (!md.trim()) { errors.push({ file: rel, reason: '空文件' }); continue; }
+        const tags = Array.isArray(meta.tags) ? meta.tags
+          : (typeof meta.tags === 'string' ? meta.tags.split(/[,\s]+/) : []);
+        items.push({
+          file: rel,
+          title,
+          folder: folder === '.' ? '' : folder.split(path.sep).join('/'),
+          category: opts.useFolderAsCategory !== false && folder !== '.'
+            ? folder.split(path.sep).join(' / ')
+            : (meta.category || '未分类'),
+          tags: tags.filter(Boolean).concat(
+            typeof meta.tags === 'string' && !meta.tags.includes(',') ? [] : []
+          ),
+          aliases: Array.isArray(meta.aliases) ? meta.aliases : (meta.aliases ? [meta.aliases] : []),
+          chars: md.length,
+          markdown: md,
+          mtime: fs.statSync(p).mtime.toISOString(),
+          exists: Boolean(readPage(slugify(title))),
+        });
+      } catch (e) {
+        errors.push({ file: p, reason: String(e.message || e) });
+      }
+    }
+  };
+
+  walk(root, 0);
+  items.sort((a, b) => String(a.folder).localeCompare(String(b.folder)) || a.title.localeCompare(b.title));
+  return { root, scanned, items, errors, count: items.length };
+}
+
+/* 执行导入（create / update / skip） */
+function importVault(vaultPath, opts = {}) {
+  const scan = scanVault(vaultPath, opts);
+  const mode = opts.mode || 'update';   // create | update | skip
+  const result = { created: [], updated: [], skipped: [], failed: [] };
+
+  for (const it of scan.items) {
+    try {
+      const existing = readPage(slugify(it.title));
+      if (existing && mode === 'skip') { result.skipped.push(it.title); continue; }
+      if (existing) {
+        updatePage(existing.slug, {
+          markdown: it.markdown,
+          tags: it.tags,
+          category: it.category,
+          author: 'Obsidian 导入',
+          note: '从 Obsidian 库同步：' + it.file,
+        });
+        result.updated.push(it.title);
+      } else {
+        createPage({
+          title: it.title,
+          markdown: it.markdown,
+          tags: it.tags,
+          category: it.category,
+          author: 'Obsidian 导入',
+        });
+        result.created.push(it.title);
+      }
+    } catch (e) {
+      result.failed.push({ title: it.title, reason: String(e.message || e) });
+    }
+  }
+  return { ...result, scan: { root: scan.root, scanned: scan.scanned, errors: scan.errors } };
+}
+
+module.exports.scanVault = scanVault;
+module.exports.importVault = importVault;
+module.exports.parseFrontmatter = parseFrontmatter;
+module.exports.normalizeObsidian = normalizeObsidian;

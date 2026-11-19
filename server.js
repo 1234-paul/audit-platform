@@ -344,10 +344,51 @@ http.createServer((req, res) => {
     return sendJSON(res, 200, { ok: true, slug, current: page.version, revisions: out });
   }
 
+  if (u.pathname === '/api/wiki/vault/scan' && req.method === 'GET') {
+    const p = u.searchParams.get('path') || '';
+    if (!p) return sendJSON(res, 400, { error: '缺少 path 参数' });
+    try {
+      const scan = wiki.scanVault(p, { useFolderAsCategory: u.searchParams.get('flat') !== '1' });
+      return sendJSON(res, 200, {
+        ok: true, root: scan.root, scanned: scan.scanned, count: scan.count,
+        errors: scan.errors,
+        items: scan.items.map(it => ({
+          title: it.title, file: it.file, folder: it.folder, category: it.category,
+          tags: it.tags, chars: it.chars, exists: it.exists,
+          preview: String(it.markdown).replace(/\s+/g, ' ').slice(0, 150),
+        })),
+      });
+    } catch (e) { return sendJSON(res, 400, { error: String(e.message || e) }); }
+  }
+
+  if (u.pathname === '/api/wiki/vault/import' && req.method === 'POST') {
+    (async () => {
+      try {
+        const body = JSON.parse(await readBody(req, 1e6));
+        if (!body.path) return sendJSON(res, 400, { error: '缺少 path 参数' });
+        const r = wiki.importVault(body.path, {
+          mode: body.mode || 'update',
+          useFolderAsCategory: body.flat !== true,
+        });
+        /* 导入后重建检索索引 */
+        let indexed = 0;
+        for (const p of wiki.listPages()) {
+          try { kb.indexWikiPage(p); indexed++; } catch (e) { /* ignore */ }
+        }
+        return sendJSON(res, 200, {
+          ok: true,
+          created: r.created, updated: r.updated, skipped: r.skipped, failed: r.failed,
+          scan: r.scan, indexed,
+        });
+      } catch (e) { return sendJSON(res, 400, { error: String(e.message || e) }); }
+    })();
+    return;
+  }
+
   if (u.pathname === '/api/wiki/revision' && req.method === 'GET') {
     const slug = u.searchParams.get('slug') || '';
     const file = u.searchParams.get('file') || '';
-    if (!/^[\w\-:.]+$/.test(file)) return sendJSON(res, 400, { error: 'bad file' });
+    if (!/[\w\-:.]+/.test(file)) return sendJSON(res, 400, { error: 'bad file' });
     try {
       const rev = JSON.parse(fs.readFileSync(path.join(wiki.REV_DIR, slug, file), 'utf8'));
       return sendJSON(res, 200, { ok: true, revision: rev });

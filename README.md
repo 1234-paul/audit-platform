@@ -70,6 +70,37 @@ node server.js
 - 存储：`kb/wiki/pages/<slug>.json` + `kb/wiki/revisions/<slug>/`，纯文件，可 git 管理
 - Markdown 渲染器内置（不依赖 CDN），离线可用
 
+## Obsidian 库导入
+
+wiki 使用与 Obsidian 完全兼容的 Markdown + `[[双链]]` 语法，可直接把 Obsidian 库搬进来。
+
+**界面**：wiki.html 左侧「📥 导入 Obsidian 库」→ 填库路径 → 扫描预览 → 导入
+
+**接口**：
+
+| 接口 | 说明 |
+|---|---|
+| `GET /api/wiki/vault/scan?path=` | 扫描预览（不写盘），返回标题/文件夹/标签/字数/是否已存在 |
+| `POST /api/wiki/vault/import` | 执行导入，body: `{path, mode: update\|skip\|create}` |
+
+**转换规则**：
+
+| Obsidian 语法 | 处理方式 |
+|---|---|
+| `---` YAML frontmatter | 解析 `tags` / `aliases` / `category` 后剥离 |
+| `[[页面名]]` `[[名\|别名]]` | **原样保留**，转成双链 |
+| `> [!note]` callout | 转为引用块 |
+| `==高亮==` | 转为加粗 |
+| `%%注释%%` | 删除 |
+| `^blockid` | 删除 |
+| `![[图.png]]` | 转为「（嵌入文件：图.png）」占位 |
+
+**其他规则**：
+- 文件夹路径映射为分类（`审计/招标.md` → 分类「审计」；嵌套用 ` / ` 分隔）
+- 重名页面自动识别，按所选模式更新或跳过
+- 导入后自动重建检索索引，可直接被对话 RAG 引用
+- 跳过 `.obsidian`、`.trash`、`.git` 等目录；空文件跳过并报异常
+
 ## 云端联动
 
 - 仓库：https://github.com/1234-paul/audit-platform （私有）
