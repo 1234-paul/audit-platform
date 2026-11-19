@@ -10,6 +10,32 @@ const NODE_KINDS = {
   output: { inputs: 1, outputs: 0 },
 };
 
+/* 变量引用解析：支持 {{node.field}} 与 {{field}} */
+const VAR_RE = /\{\{\s*([\w.\u4e00-\u9fa5-]+)\s*\}\}/g;
+
+function resolveVars(text, vars) {
+  if (typeof text !== 'string') return text;
+  return text.replace(VAR_RE, (m, key) => {
+    const v = vars[key];
+    if (v === undefined) {
+      /* 尝试只用末段匹配（{{c.query.out}} 里 field 名也可能唯一） */
+      const tail = key.split('.').pop();
+      return vars[tail] !== undefined ? String(vars[tail]) : m;
+    }
+    return Array.isArray(v) || typeof v === 'object' ? JSON.stringify(v) : String(v);
+  });
+}
+
+/* 提取文本中的变量名 */
+function extractVarNames(text) {
+  const out = new Set();
+  if (typeof text !== 'string') return [];
+  let m;
+  VAR_RE.lastIndex = 0;
+  while ((m = VAR_RE.exec(text)) !== null) out.add(m[1]);
+  return [...out];
+}
+
 function portKey(nodeId, kind, idx) { return nodeId + ':' + kind + (idx || 0); }
 
 function validateGraph(graph, allowedComponents) {
@@ -35,7 +61,8 @@ function validateGraph(graph, allowedComponents) {
   const starts = graph.nodes.filter(n => n.type === 'start');
   if (starts.length !== 1) errors.push(`必须有且仅有 1 个「开始」节点（当前 ${starts.length} 个）`);
   const ends = graph.nodes.filter(n => n.type === 'output');
-  if (ends.length !== 1) errors.push(`必须有且仅有 1 个「输出」节点（当前 ${ends.length} 个）`);
+  /* 与 Dify 一致：允许多个输出节点（不同分支各自收尾） */
+  if (ends.length < 1) errors.push('至少需要 1 个「输出」节点');
 
   const edges = Array.isArray(graph.edges) ? graph.edges : [];
   for (const e of edges) {
@@ -82,7 +109,8 @@ function validateGraph(graph, allowedComponents) {
       const cur = stack.pop();
       for (const nx of adj.get(cur) || []) if (!seen.has(nx)) { seen.add(nx); stack.push(nx); }
     }
-    if (!seen.has(ends[0].id)) errors.push('「开始」到「输出」之间没有连通路径');
+    const reachableEnd = ends.some(e => seen.has(e.id));
+    if (!reachableEnd) errors.push('「开始」到任何「输出」节点都没有连通路径');
     const orphans = graph.nodes.filter(n => !seen.has(n.id));
     if (orphans.length && !errors.length) {
       errors.push('存在游离节点（未接入主链路）：' + orphans.map(n => n.id).join(', '));
@@ -125,20 +153,61 @@ function compileGraph(graph) {
   return chain;
 }
 
-/* 执行期求值 condition */
+/* ---------- 条件求值（支持多条件 + AND/OR） ---------- */
+function compareValue(actual, op, expected) {
+  const a = actual === null || actual === undefined ? '' : actual;
+  const e = expected === null || expected === undefined ? '' : expected;
+  const as = typeof a === 'string' ? a : String(a);
+  const es = typeof e === 'string' ? e : String(e);
+  switch (op) {
+    case 'contains': return as.includes(es);
+    case 'notContains': return !as.includes(es);
+    case 'startsWith': return as.startsWith(es);
+    case 'endsWith': return as.endsWith(es);
+    case 'is': return as === es;
+    case 'isNot': return as !== es;
+    case 'empty': return !as.trim();
+    case 'notEmpty': return Boolean(as.trim());
+    case 'gt': return Number(a) > Number(e);
+    case 'lt': return Number(a) < Number(e);
+    case 'gte': return Number(a) >= Number(e);
+    case 'lte': return Number(a) <= Number(e);
+    case 'regex':
+      try { return new RegExp(es, 'i').test(as); } catch (err) { return false; }
+    default: return false;
+  }
+}
+
+/* 单条条件 */
+function evalOne(cond, ctx) {
+  if (!cond) return true;
+  if (cond.mode === 'always') return cond.result !== 'false';
+  const rawLeft = cond.left != null && cond.left !== '' ? cond.left : null;
+  const scope = Object.assign({}, ctx.vars || {}, { 'sys.query': ctx.query });
+  const left = rawLeft === null
+    ? String(ctx.query || '')
+    : (typeof rawLeft === 'string' ? resolveVars(rawLeft, scope) : String(rawLeft));
+  const val = cond.value !== undefined ? cond.value : '';
+  return compareValue(left, cond.op || cond.mode || 'contains', val);
+}
+
+/* 条件节点求值：{logic:'and'|'or', rules:[{left,op,value,enabled}]}
+   兼容旧结构 {mode, value} */
 function evalCondition(node, ctx) {
   const p = node.params || {};
+  if (Array.isArray(p.rules) && p.rules.length) {
+    const active = p.rules.filter(r => r && r.enabled !== false);
+    if (!active.length) return true;
+    const results = active.map(r => evalOne(r, ctx));
+    return (p.logic === 'or') ? results.some(Boolean) : results.every(Boolean);
+  }
   const mode = p.mode || 'contains';
   const q = String(ctx.query || '');
   const value = String(p.value || '').trim();
   if (mode === 'always') return p.result !== 'false';
   if (!value) return true;
-  if (mode === 'contains') return q.includes(value);
-  if (mode === 'notContains') return !q.includes(value);
-  if (mode === 'regex') {
-    try { return new RegExp(value, 'i').test(q); } catch (e) { return false; }
-  }
-  return true;
+  return compareValue(q, mode, value);
 }
 
-module.exports = { validateGraph, compileGraph, evalCondition, NODE_KINDS, portKey };
+module.exports = { validateGraph, compileGraph, evalCondition, evalOne, compareValue,
+  resolveVars, extractVarNames, NODE_KINDS, portKey };

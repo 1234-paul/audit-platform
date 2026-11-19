@@ -364,6 +364,7 @@ http.createServer((req, res) => {
         const ctx = {
           query, platform: pf, files: [], allowedCategories: allowedCats,
           params: {}, callLLM: null, trace: [],
+          vars: { 'sys.query': query, 'sys.platform': pf ? pf.id : 'general' },
         };
 
         const steps = [];
@@ -377,7 +378,14 @@ http.createServer((req, res) => {
           path.push(cur.type === 'component' ? cur.component : cur.type);
 
           if (cur.type === 'component') {
-            ctx.params = cur.params || {};
+            /* 参数中的 {{变量}} 在执行前解析 */
+            const rawParams = cur.params || {};
+            const resolvedParams = {};
+            for (const [k, v] of Object.entries(rawParams)) {
+              resolvedParams[k] = typeof v === 'string'
+                ? graphCompile.resolveVars(v, ctx.vars) : v;
+            }
+            ctx.params = resolvedParams;
             const r = await scenarioRunner.runComponent(cur.component, ctx);
             steps.push({
               id: cur.component,
@@ -386,6 +394,20 @@ http.createServer((req, res) => {
               needs: r.needs || [],
             });
             ctx._last = r;
+            /* 写入变量表：节点 id、组件 id、通用 out */
+            const keyBase = cur.id;
+            ctx.vars[keyBase + '.out'] = r.output;
+            ctx.vars[keyBase + '.status'] = r.status;
+            ctx.vars[cur.component + '.out'] = r.output;
+            ctx.vars[cur.component + '.status'] = r.status;
+            if (r.data && typeof r.data === 'object') {
+              for (const [dk, dv] of Object.entries(r.data)) {
+                ctx.vars[keyBase + '.' + dk] = dv;
+                ctx.vars[cur.component + '.' + dk] = dv;
+              }
+              if (r.data.hits) ctx.vars['kb.count'] = r.data.hits.length;
+            }
+            ctx.vars.out = r.output;
           } else if (cur.type === 'llm') {
             llmPrompt = cur.params || {};
             steps.push({
@@ -393,11 +415,12 @@ http.createServer((req, res) => {
               output: '模型：' + (llmPrompt.model || 'fast'), ms: 0, needs: [],
             });
           } else if (cur.type === 'condition') {
-            const ok = graphCompile.evalCondition(cur, { query });
+            const ok = graphCompile.evalCondition(cur, { query, vars: ctx.vars });
             steps.push({
               id: cur.id, label: '◇ 条件分支', status: 'done',
-              output: `判定「${cur.params.value || ''}」→ ${ok ? '是' : '否'}`, ms: 0, needs: [],
+              output: `判定 → ${ok ? '是' : '否'}`, ms: 0, needs: [],
             });
+            ctx.vars[cur.id + '.result'] = ok;
             const outs = outMap.get(cur.id) || [];
             const want = ok ? 'true' : 'false';
             let pick = outs.find(o => o.port === want);

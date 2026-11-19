@@ -347,6 +347,16 @@ function nSub(n) {
   if (n.type === 'output') return '最终输出';
   if (n.type === 'llm') return '模型推理 · ' + (n.params.model || 'fast');
   if (n.type === 'condition') {
+    const rules = Array.isArray(n.params.rules) ? n.params.rules.filter(r => r.enabled !== false) : [];
+    if (rules.length) {
+      const opName = { contains:'包含', notContains:'不包含', is:'等于', isNot:'不等于',
+        startsWith:'开头是', endsWith:'结尾是', empty:'为空', notEmpty:'不为空',
+        gt:'>', lt:'<', gte:'≥', lte:'≤', regex:'正则' };
+      const first = rules[0];
+      const left = first.left ? String(first.left).replace(/\{\{|\}\}/g,'') : 'query';
+      const txt = left + ' ' + (opName[first.op] || first.op) + (first.value ? ' ' + first.value : '');
+      return (rules.length > 1 ? (n.params.logic === 'or' ? '或' : '且') + ' ' + rules.length + ' 条：' : '') + txt;
+    }
     const m = { contains:'包含', notContains:'不包含', regex:'正则', always:'总是' }[n.params.mode] || '包含';
     return m + (n.params.value ? '：' + n.params.value : '');
   }
@@ -354,7 +364,9 @@ function nSub(n) {
     const c = COMPS[n.component];
     if (!c) return '未选组件';
     const nP = Object.keys(n.params || {}).length;
-    return nP ? nP + ' 项参数' : c.group;
+    /* 标出使用了变量的参数 */
+    const usesVar = Object.values(n.params || {}).some(v => typeof v === 'string' && /\{\{.+?\}\}/.test(v));
+    return (nP ? nP + ' 项参数' : c.group) + (usesVar ? ' · ⌥变量' : '');
   }
   return '';
 }
@@ -614,6 +626,26 @@ $('ctxMenu').querySelectorAll('[data-act]').forEach(el => {
 });
 
 /* ================= 属性面板 ================= */
+/* 可用变量候选：来自上游节点 */
+function varCandidates() {
+  const out = ['sys.query'];
+  const n = NODES.find(x => x.id === SEL);
+  for (const other of NODES) {
+    if (other.id === (n && n.id)) continue;
+    if (other.type === 'component') {
+      out.push(other.id + '.out', other.component + '.out');
+      const def = COMPS[other.component];
+      if (def && def.params) for (const prm of def.params) out.push(other.id + '.' + prm.key);
+    } else if (other.type === 'condition') {
+      out.push(other.id + '.result');
+    } else if (other.type === 'start') {
+      out.push(other.id + '.out');
+    }
+  }
+  out.push('kb.count');
+  return [...new Set(out)];
+}
+
 function renderInspector() {
   const n = NODES.find(x => x.id === SEL);
   if (!n) { $('inspector').classList.remove('on'); return; }
@@ -648,6 +680,8 @@ function renderInspector() {
         if (p.hint) html += '<div class="hint">' + esc(p.hint) + '</div>';
         html += '</div>';
       }
+      html += '<div class="hint" style="font-size:10.5px;color:#9aa7b8;margin-top:6px">'
+        + '参数值支持 <code>{{变量}}</code>，运行时自动替换，如 {{' + (varCandidates()[0] || 'sys.query') + '}}</div>';
     }
   }
 
@@ -660,13 +694,54 @@ function renderInspector() {
   }
 
   if (n.type === 'condition') {
-    html += '<div class="fld"><label>判断方式</label><select data-param="mode">'
-      + [['contains','包含关键词'],['notContains','不包含关键词'],['regex','正则匹配'],['always','总是成立']]
-        .map(([v, t]) => '<option value="' + v + '"' + (n.params.mode === v ? ' selected' : '') + '>' + t + '</option>').join('')
+    if (!Array.isArray(n.params.rules)) {
+      /* 旧结构迁移到新结构 */
+      n.params.rules = n.params.value ? [{ left: '', op: n.params.mode || 'contains', value: n.params.value, enabled: true }] : [];
+      n.params.logic = n.params.logic || 'and';
+    }
+    html += '<div class="fld"><label>组合逻辑</label><select data-param="logic">'
+      + [['and','全部满足 (AND)'],['or','任一满足 (OR)']]
+        .map(([v, tt]) => '<option value="' + v + '"' + (n.params.logic === v ? ' selected' : '') + '>' + tt + '</option>').join('')
       + '</select></div>';
-    html += '<div class="fld"><label>关键词 / 正则</label>'
-      + '<input type="text" data-param="value" value="' + esc(n.params.value || '') + '" placeholder="如：拆单"></div>';
-    html += '<div class="hint" style="font-size:10.5px;color:#9aa7b8">是→上方端口，否→下方端口</div>';
+
+    html += '<div style="font-size:11px;color:var(--text-light);margin:10px 0 6px">条件列表</div>';
+    n.params.rules.forEach((r, i) => {
+      html += '<div class="rule" style="border:1px solid var(--border);border-radius:7px;padding:8px;margin-bottom:7px;background:#fcfdff">'
+        + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px">'
+        + '<span style="font-size:10.5px;color:#9aa7b8">条件 ' + (i+1) + '</span>'
+        + '<button class="x" data-delrule="' + i + '" style="border:none;background:none;cursor:pointer;color:#c41e3a;font-size:12px">✕</button>'
+        + '</div>';
+
+      /* 左值：变量选择 or 自由输入 */
+      html += '<div class="fld" style="margin-bottom:5px"><label>左值（变量）</label>'
+        + '<select data-rulevar="' + i + '"><option value="">— 用户提问 —</option>';
+      for (const v of varCandidates()) {
+        html += '<option value="{{' + v + '}}"' + (r.left === '{{' + v + '}}' ? ' selected' : '') + '>' + esc(v) + '</option>';
+      }
+      html += '<option value="__custom"' + (r.left && !varCandidates().some(v => r.left === '{{' + v + '}}') ? ' selected' : '') + '>自定义…</option>';
+      html += '</select></div>';
+
+      if (r.left && !varCandidates().some(v => r.left === '{{' + v + '}}')) {
+        html += '<div class="fld" style="margin-bottom:5px"><input type="text" data-ruleleft="' + i + '" value="' + esc(r.left) + '" placeholder="{{node.var}}"></div>';
+      }
+
+      html += '<div class="fld" style="margin-bottom:5px"><label>运算符</label><select data-ruleop="' + i + '">'
+        + [['contains','包含'],['notContains','不包含'],['is','等于'],['isNot','不等于'],
+           ['startsWith','开头是'],['endsWith','结尾是'],['empty','为空'],['notEmpty','不为空'],
+           ['gt','大于'],['lt','小于'],['gte','大于等于'],['lte','小于等于'],['regex','正则匹配']]
+          .map(([v, tt]) => '<option value="' + v + '"' + ((r.op || 'contains') === v ? ' selected' : '') + '>' + tt + '</option>').join('')
+        + '</select></div>';
+
+      if (!['empty','notEmpty'].includes(r.op)) {
+        html += '<div class="fld" style="margin-bottom:0"><label>右值</label>'
+          + '<input type="text" data-ruleval="' + i + '" value="' + esc(r.value || '') + '" placeholder="比较值"></div>';
+      }
+      html += '</div>';
+    });
+
+    html += '<button class="tbtn" id="addRule" style="width:100%;justify-content:center;'
+      + 'background:#f2f5f9;border-color:var(--border);color:var(--text);margin-top:6px">+ 添加条件</button>';
+    html += '<div class="hint" style="font-size:10.5px;color:#9aa7b8;margin-top:7px">是→上方端口，否→下方端口</div>';
   }
 
   html += '<div style="margin-top:14px;padding-top:11px;border-top:1px solid #eef1f6">'
@@ -681,6 +756,35 @@ function renderInspector() {
     n.params = {};
     renderAll();
   };
+  /* 规则编辑绑定 */
+  const rules = (n.params.rules = n.params.rules || []);
+  $('inspBody').querySelectorAll('[data-rulevar]').forEach(el => {
+    el.onchange = () => {
+      const i = +el.dataset.rulevar;
+      const v = el.value;
+      if (v === '__custom') { rules[i].left = '{{}}'; }
+      else rules[i].left = v;
+      renderAll(); renderInspector();
+    };
+  });
+  $('inspBody').querySelectorAll('[data-ruleleft]').forEach(el => {
+    el.oninput = () => { rules[+el.dataset.ruleleft].left = el.value; renderAll(); };
+  });
+  $('inspBody').querySelectorAll('[data-ruleop]').forEach(el => {
+    el.onchange = () => { rules[+el.dataset.ruleop].op = el.value; renderAll(); renderInspector(); };
+  });
+  $('inspBody').querySelectorAll('[data-ruleval]').forEach(el => {
+    el.oninput = () => { rules[+el.dataset.ruleval].value = el.value; renderAll(); };
+  });
+  $('inspBody').querySelectorAll('[data-delrule]').forEach(el => {
+    el.onclick = () => { rules.splice(+el.dataset.delrule, 1); renderAll(); renderInspector(); };
+  });
+  const addBtn = $('addRule');
+  if (addBtn) addBtn.onclick = () => {
+    rules.push({ left: '', op: 'contains', value: '', enabled: true });
+    renderAll(); renderInspector();
+  };
+
   $('inspBody').querySelectorAll('[data-param]').forEach(el => {
     el.oninput = el.onchange = () => {
       const k = el.dataset.param;
