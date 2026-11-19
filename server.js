@@ -15,6 +15,11 @@ function getPlatform(id) {
 }
 
 const agentsFile = require('path').join(__dirname, 'platform-agents.json');
+const archFile = require('path').join(__dirname, 'architecture.json');
+function loadArchitecture() {
+  try { return JSON.parse(fs.readFileSync(archFile, 'utf8')); }
+  catch (e) { return null; }
+}
 function loadPlatformAgents() {
   try {
     const raw = JSON.parse(fs.readFileSync(agentsFile, 'utf8'));
@@ -224,6 +229,62 @@ http.createServer((req, res) => {
   }
 
   // ---- 工具注册表 ----
+  // ---- 三层架构视图 ----
+  if (u.pathname === '/api/architecture' && req.method === 'GET') {
+    const arch = loadArchitecture();
+    if (!arch) return sendJSON(res, 500, { error: 'architecture.json 缺失或格式错误' });
+    const platList = loadPlatforms();
+    const compById = new Map((arch.components || []).map(c => [c.id, c]));
+    const scenById = new Map((arch.scenarios || []).map(s => [s.id, s]));
+
+    /* 每个组件被哪些场景使用 */
+    const compUsage = new Map();
+    for (const s of arch.scenarios || []) {
+      for (const cid of s.components || []) {
+        if (!compUsage.has(cid)) compUsage.set(cid, []);
+        compUsage.get(cid).push({ id: s.id, name: s.name, app: s.app });
+      }
+    }
+
+    const byApp = {};
+    for (const p of platList) byApp[p.id] = { app: p, scenarios: [] };
+    for (const s of arch.scenarios || []) {
+      if (!byApp[s.app]) byApp[s.app] = { app: null, scenarios: [] };
+      byApp[s.app].scenarios.push({
+        ...s,
+        componentDetail: (s.components || []).map(cid => compById.get(cid)).filter(Boolean),
+      });
+    }
+
+    return sendJSON(res, 200, {
+      ok: true,
+      title: arch.title,
+      layers: arch.layers,
+      components: (arch.components || []).map(c => ({
+        ...c, usedBy: compUsage.get(c.id) || [],
+      })),
+      scenarios: arch.scenarios,
+      apps: Object.entries(byApp).map(([id, v]) => ({
+        id,
+        name: v.app ? v.app.name : id,
+        icon: v.app ? v.app.icon : '📦',
+        accent: v.app ? v.app.accent2 : '#2d5aa0',
+        tagline: v.app ? v.app.tagline : '',
+        scenarioCount: v.scenarios.length,
+        scenarios: v.scenarios,
+      })),
+      stats: {
+        apps: platList.length,
+        scenarios: (arch.scenarios || []).length,
+        components: (arch.components || []).length,
+        avgComponentsPerScenario: +(
+          (arch.scenarios || []).reduce((n, s) => n + (s.components || []).length, 0)
+          / Math.max(1, (arch.scenarios || []).length)
+        ).toFixed(1),
+      },
+    });
+  }
+
   if (u.pathname === '/api/platforms' && req.method === 'GET') {
     const list = loadPlatforms();
     return sendJSON(res, 200, {

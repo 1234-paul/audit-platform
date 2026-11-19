@@ -1,0 +1,543 @@
+{
+  "version": 1,
+  "title": "审计智能体开发总体架构",
+  "note": "三层架构：智能应用层（面向用户的产品）→ 智能场景层（具体审计业务场景）→ 智能组件层（可复用能力单元）。下层为上层提供能力，上层通过组件编排实现场景。",
+  "layers": [
+    {
+      "id": "app",
+      "name": "智能应用层",
+      "en": "Application Layer",
+      "icon": "🏛",
+      "desc": "面向审计人员的最终产品形态。一个应用 = 一组场景 + 一套知识边界 + 一个领域提示词。",
+      "responsibility": "用户入口、平台隔离、主题与导航、场景编排"
+    },
+    {
+      "id": "scenario",
+      "name": "智能场景层",
+      "en": "Scenario Layer",
+      "icon": "🎯",
+      "desc": "具体审计业务场景。一个场景 = 目标 + 组件编排 + 知识范围 + 交付物。",
+      "responsibility": "业务语义、审计思路、模型规则、成果输出"
+    },
+    {
+      "id": "component",
+      "name": "智能组件层",
+      "en": "Component Layer",
+      "icon": "🧩",
+      "desc": "可复用的原子能力。组件不感知业务，只提供稳定的输入输出契约。",
+      "responsibility": "数据、算法、检索、推理、生成等基础能力"
+    }
+  ],
+  "components": [
+    {
+      "id": "c.collect",
+      "name": "数据接入组件",
+      "icon": "📥",
+      "group": "数据",
+      "desc": "接收账套、银行流水、业务台账等结构化数据与各类附件",
+      "impl": "server.js /api/upload · tools.json(import, bankflow)",
+      "io": "文件/流 → 落盘 + 元数据"
+    },
+    {
+      "id": "c.parse",
+      "name": "文档解析组件",
+      "icon": "📄",
+      "group": "数据",
+      "desc": "xlsx/doc/docx/pdf/文本 统一提取为可检索文本，扫描件识别提示（跨切面：所有场景共享）",
+      "impl": "kb.js extractXlsx/extractWord/extractPdf/extractText",
+      "io": "二进制文件 → 纯文本 + 页数/表名",
+      "crossCutting": true
+    },
+    {
+      "id": "c.clean",
+      "name": "数据治理组件",
+      "icon": "🧹",
+      "group": "数据",
+      "desc": "清洗、字段标准化、生成审计中间表",
+      "impl": "场景模板 SQL 前置步骤 · tools.json(import)",
+      "io": "原始表 → 标准中间表"
+    },
+    {
+      "id": "c.query",
+      "name": "数据查询组件",
+      "icon": "🗄",
+      "group": "算法",
+      "desc": "SQL 疑点筛查、阈值规则、多表关联",
+      "impl": "tools.json(sql) 模板引擎",
+      "io": "中间表 + 规则 → 疑点清单"
+    },
+    {
+      "id": "c.stat",
+      "name": "统计分析组件",
+      "icon": "📊",
+      "group": "算法",
+      "desc": "趋势对比、本福特检验、预算执行率、分布异常",
+      "impl": "tools.json(benford, compare, budgetexec)",
+      "io": "数据集 → 统计指标 + 异常点"
+    },
+    {
+      "id": "c.graph",
+      "name": "关联分析组件",
+      "icon": "🕸",
+      "group": "算法",
+      "desc": "实体关联、股权穿透、资金流向、力导向图谱",
+      "impl": "server.js /api/wiki/graph · graph.html",
+      "io": "实体+关系 → 节点边集 + 可视化"
+    },
+    {
+      "id": "c.rule",
+      "name": "规则引擎组件",
+      "icon": "⚙",
+      "group": "算法",
+      "desc": "关键词路由、场景匹配、规则条件组合",
+      "impl": "index.html pickTool · 场景 keywords",
+      "io": "用户输入 → 命中场景/规则"
+    },
+    {
+      "id": "c.kb",
+      "name": "知识检索组件",
+      "icon": "🔍",
+      "group": "知识",
+      "desc": "中文 2/3-gram 切分 + TF-IDF 加权检索，返回带来源的片段",
+      "impl": "kb.js tokenize/search/buildContext",
+      "io": "查询 → 片段 + 相关度 + 来源"
+    },
+    {
+      "id": "c.wiki",
+      "name": "知识组织组件",
+      "icon": "📚",
+      "group": "知识",
+      "desc": "页面化知识、双链、版本历史、反向链接（跨切面：所有场景共享）",
+      "impl": "wiki.js · wiki.html",
+      "io": "Markdown → 结构化知识网络",
+      "crossCutting": true
+    },
+    {
+      "id": "c.llm",
+      "name": "大模型推理组件",
+      "icon": "🧠",
+      "group": "智能",
+      "desc": "多轮对话、上下文注入、领域提示词约束",
+      "impl": "server.js /api/chat · Anthropic 兼容网关",
+      "io": "消息 + 系统提示 → 回答"
+    },
+    {
+      "id": "c.doc",
+      "name": "文书生成组件",
+      "icon": "📝",
+      "group": "输出",
+      "desc": "审计报告、工作底稿、整改清单",
+      "impl": "tools.json(reportgen, rectify)",
+      "io": "疑点+证据 → 文书草稿"
+    },
+    {
+      "id": "c.work",
+      "name": "智能体工作台",
+      "icon": "🖥",
+      "group": "运行时",
+      "desc": "会话容器、附件挂载、引用来源展示、多轮上下文（跨切面：所有场景共享）",
+      "impl": "agent.html · index.html chat-box",
+      "io": "场景配置 → 可交互工作区",
+      "crossCutting": true
+    },
+    {
+      "id": "c.scope",
+      "name": "平台隔离组件",
+      "icon": "🔒",
+      "group": "运行时",
+      "desc": "按应用限定知识分类与工具集，防止跨领域越权召回（跨切面：所有场景共享）",
+      "impl": "server.js platformAllows · platforms.json",
+      "io": "平台 id + 分类 → 允许/拒绝",
+      "crossCutting": true
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "sc.budget",
+      "name": "预算执行审计",
+      "icon": "💰",
+      "app": "general",
+      "goal": "核查预算编制完整性、执行率、资金滞留与挪用",
+      "components": [
+        "c.collect",
+        "c.clean",
+        "c.query",
+        "c.stat",
+        "c.kb",
+        "c.llm",
+        "c.doc"
+      ],
+      "knowledge": [
+        "审计方法",
+        "法律法规"
+      ],
+      "outputs": [
+        "执行率分析表",
+        "滞留资金疑点清单",
+        "审计报告章节"
+      ]
+    },
+    {
+      "id": "sc.bid",
+      "name": "招标采购审计",
+      "icon": "🎯",
+      "app": "general",
+      "goal": "识别拆单规避招标、围标串标、化整为零",
+      "components": [
+        "c.collect",
+        "c.clean",
+        "c.query",
+        "c.graph",
+        "c.kb",
+        "c.llm",
+        "c.doc"
+      ],
+      "knowledge": [
+        "法律法规",
+        "审计方法",
+        "审计模型"
+      ],
+      "outputs": [
+        "拆单疑点清单",
+        "供应商关联图",
+        "法规适用意见"
+      ]
+    },
+    {
+      "id": "sc.econ",
+      "name": "经济责任审计",
+      "icon": "👤",
+      "app": "general",
+      "goal": "评价任期目标完成、重大决策责任、廉洁从业",
+      "components": [
+        "c.collect",
+        "c.stat",
+        "c.kb",
+        "c.llm",
+        "c.doc"
+      ],
+      "knowledge": [
+        "审计方法",
+        "法律法规"
+      ],
+      "outputs": [
+        "评价指标体系",
+        "责任界定意见",
+        "评价报告"
+      ]
+    },
+    {
+      "id": "sc.it",
+      "name": "信息系统审计",
+      "icon": "🖥",
+      "app": "general",
+      "goal": "评价系统安全性、可靠性、经济性与数据质量",
+      "components": [
+        "c.collect",
+        "c.query",
+        "c.stat",
+        "c.kb",
+        "c.llm",
+        "c.doc"
+      ],
+      "knowledge": [
+        "审计方法"
+      ],
+      "outputs": [
+        "系统评价表",
+        "控制缺陷清单"
+      ]
+    },
+    {
+      "id": "fin_npl",
+      "name": "信贷五级分类偏离",
+      "icon": "📉",
+      "app": "finance",
+      "goal": "识别借新还旧、重组未下调、逾期未如实反映等分类偏离",
+      "components": [
+        "c.collect",
+        "c.clean",
+        "c.query",
+        "c.stat",
+        "c.kb",
+        "c.llm",
+        "c.doc"
+      ],
+      "knowledge": [
+        "金融法规",
+        "金融模型",
+        "法律法规"
+      ],
+      "outputs": [
+        "偏离清单",
+        "分类迁徙表",
+        "监管报送核对意见"
+      ]
+    },
+    {
+      "id": "fin_interbank",
+      "name": "同业理财资金空转",
+      "icon": "🔄",
+      "app": "finance",
+      "goal": "穿透底层资产，识别多层嵌套、空转与自营理财交易",
+      "components": [
+        "c.collect",
+        "c.query",
+        "c.graph",
+        "c.kb",
+        "c.llm"
+      ],
+      "knowledge": [
+        "金融法规",
+        "金融模型"
+      ],
+      "outputs": [
+        "嵌套层级图",
+        "交易对手双向往来表",
+        "期限错配测算"
+      ]
+    },
+    {
+      "id": "fin_aml",
+      "name": "反洗钱合规检查",
+      "icon": "🕵",
+      "app": "finance",
+      "goal": "核查 KYC 执行、大额可疑报告、拆分交易规避",
+      "components": [
+        "c.collect",
+        "c.query",
+        "c.rule",
+        "c.kb",
+        "c.llm",
+        "c.doc"
+      ],
+      "knowledge": [
+        "金融法规",
+        "法律法规"
+      ],
+      "outputs": [
+        "合规缺陷清单",
+        "可疑交易样本",
+        "整改建议"
+      ]
+    },
+    {
+      "id": "fin_capital",
+      "name": "资本充足率测算",
+      "icon": "🏛",
+      "app": "finance",
+      "goal": "重算风险加权资产、资本工具合格性、拨备覆盖真实性",
+      "components": [
+        "c.collect",
+        "c.clean",
+        "c.stat",
+        "c.kb",
+        "c.llm",
+        "c.doc"
+      ],
+      "knowledge": [
+        "金融法规",
+        "金融模型"
+      ],
+      "outputs": [
+        "重算指标表",
+        "权重适用偏差",
+        "资本缺口测算"
+      ]
+    },
+    {
+      "id": "ent_soe",
+      "name": "国有资产流失识别",
+      "icon": "🏚",
+      "app": "enterprise",
+      "goal": "识别不进场交易、评估偏低、关联方非公允、违规担保",
+      "components": [
+        "c.collect",
+        "c.query",
+        "c.graph",
+        "c.kb",
+        "c.llm",
+        "c.doc"
+      ],
+      "knowledge": [
+        "企业法规",
+        "法律法规"
+      ],
+      "outputs": [
+        "流失路径清单",
+        "关联方穿透图",
+        "损失金额认定"
+      ]
+    },
+    {
+      "id": "ent_rpt",
+      "name": "合并报表真实性",
+      "icon": "📊",
+      "app": "enterprise",
+      "goal": "识别虚增收入、跨期调节、关联交易非公允、合并范围操纵",
+      "components": [
+        "c.collect",
+        "c.clean",
+        "c.stat",
+        "c.query",
+        "c.kb",
+        "c.llm",
+        "c.doc"
+      ],
+      "knowledge": [
+        "企业法规",
+        "审计方法"
+      ],
+      "outputs": [
+        "财务异常指标表",
+        "关联交易明细",
+        "调整分录建议"
+      ]
+    },
+    {
+      "id": "ent_guarantee",
+      "name": "违规担保与资金占用",
+      "icon": "🔗",
+      "app": "enterprise",
+      "goal": "识别未审批担保、大股东占款、隐性关联往来",
+      "components": [
+        "c.collect",
+        "c.query",
+        "c.graph",
+        "c.kb",
+        "c.llm",
+        "c.doc"
+      ],
+      "knowledge": [
+        "企业法规",
+        "法律法规"
+      ],
+      "outputs": [
+        "担保台账核对表",
+        "资金回流路径",
+        "责任认定意见"
+      ]
+    },
+    {
+      "id": "ent_decision",
+      "name": "三重一大决策审计",
+      "icon": "⚖",
+      "app": "enterprise",
+      "goal": "核查决策范围、程序、前置要件、记录与执行",
+      "components": [
+        "c.collect",
+        "c.rule",
+        "c.kb",
+        "c.llm",
+        "c.doc"
+      ],
+      "knowledge": [
+        "企业法规",
+        "法律法规"
+      ],
+      "outputs": [
+        "决策事项清单",
+        "程序缺陷列表",
+        "责任界定建议"
+      ]
+    },
+    {
+      "id": "soc_death",
+      "name": "死亡冒领与重复领取",
+      "icon": "⚰",
+      "app": "social",
+      "goal": "比对死亡与待遇发放、识别跨险种跨地区重复享受",
+      "components": [
+        "c.collect",
+        "c.clean",
+        "c.query",
+        "c.kb",
+        "c.llm",
+        "c.doc"
+      ],
+      "knowledge": [
+        "社保法规",
+        "社保模型",
+        "法律法规"
+      ],
+      "outputs": [
+        "冒领人员清单",
+        "重复领取金额表",
+        "追回建议"
+      ]
+    },
+    {
+      "id": "soc_medical",
+      "name": "医保骗保套保",
+      "icon": "🏥",
+      "app": "social",
+      "goal": "识别分解住院、挂床、串换药品、虚记诊疗、DRG 高套",
+      "components": [
+        "c.collect",
+        "c.query",
+        "c.stat",
+        "c.graph",
+        "c.kb",
+        "c.llm",
+        "c.doc"
+      ],
+      "knowledge": [
+        "社保法规",
+        "社保模型"
+      ],
+      "outputs": [
+        "异常住院清单",
+        "机构骗保画像",
+        "基金损失测算"
+      ]
+    },
+    {
+      "id": "soc_base",
+      "name": "缴费基数真实性",
+      "icon": "💰",
+      "app": "social",
+      "goal": "比对申报基数与个税工资，识别少报漏缴与虚假参保",
+      "components": [
+        "c.collect",
+        "c.clean",
+        "c.query",
+        "c.kb",
+        "c.llm",
+        "c.doc"
+      ],
+      "knowledge": [
+        "社保法规",
+        "社保模型"
+      ],
+      "outputs": [
+        "基数偏差清单",
+        "挂靠参保识别",
+        "补缴测算"
+      ]
+    },
+    {
+      "id": "soc_fund",
+      "name": "基金收支与挪用",
+      "icon": "🏦",
+      "app": "social",
+      "goal": "核查收支平衡、挤占挪用、违规投资、补助到位",
+      "components": [
+        "c.collect",
+        "c.stat",
+        "c.query",
+        "c.kb",
+        "c.llm",
+        "c.doc"
+      ],
+      "knowledge": [
+        "社保法规",
+        "法律法规"
+      ],
+      "outputs": [
+        "可支付月数测算",
+        "资金流向表",
+        "缺口分析"
+      ]
+    }
+  ]
+}
