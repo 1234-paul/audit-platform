@@ -1,5 +1,6 @@
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
 const kb = require('./kb');
+const wiki = require('./wiki');
 const root = process.platform === 'win32'
   ? path.resolve('C:/Users/HUAWEI/.openclaw/workspace/audit_platform')
   : __dirname;
@@ -242,6 +243,115 @@ http.createServer((req, res) => {
     const id = u.searchParams.get('id') || '';
     const ok = kb.deleteDocument(id);
     return sendJSON(res, ok ? 200 : 404, ok ? { ok: true } : { error: 'not found' });
+  }
+
+  // ---- Wiki 页面 ----
+  if (u.pathname === '/api/wiki' && req.method === 'GET') {
+    const pages = wiki.listPages();
+    const back = wiki.buildBacklinks(pages);
+    const q = (u.searchParams.get('q') || '').trim().toLowerCase();
+    const cat = u.searchParams.get('category') || '';
+    let list = pages.map(p => ({
+      slug: p.slug, title: p.title, tags: p.tags, category: p.category,
+      createdAt: p.createdAt, updatedAt: p.updatedAt, version: p.version,
+      length: (p.markdown || '').length,
+      excerpt: String(p.markdown || '').replace(/[#>*`\-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120),
+      backlinks: (back.get(p.slug) || []).length,
+      docId: p.docId || null,
+    }));
+    if (q) list = list.filter(p => (p.title + ' ' + (p.tags || []).join(' ') + ' ' + p.excerpt).toLowerCase().includes(q));
+    if (cat) list = list.filter(p => p.category === cat);
+    const categories = [...new Set(pages.map(p => p.category))];
+    return sendJSON(res, 200, { ok: true, count: list.length, pages: list, categories });
+  }
+
+  if (u.pathname === '/api/wiki/page' && req.method === 'GET') {
+    const slug = u.searchParams.get('slug') || '';
+    const page = wiki.readPage(slug);
+    if (!page) return sendJSON(res, 404, { error: 'page not found' });
+    const pages = wiki.listPages();
+    const back = wiki.buildBacklinks(pages);
+    const byTitle = new Map(pages.map(p => [p.title, p]));
+    const bySlug = new Map(pages.map(p => [p.slug, p]));
+    /* 出链：区分已存在 / 未创建（红链） */
+    const links = wiki.extractLinks(page.markdown).map(t => {
+      const dest = byTitle.get(t) || bySlug.get(wiki.slugify(t));
+      return { title: t, slug: dest ? dest.slug : null, exists: Boolean(dest) };
+    });
+    return sendJSON(res, 200, {
+      ok: true, page,
+      backlinks: back.get(page.slug) || [],
+      links,
+      revisions: wiki.listRevisions(page.slug).length,
+      categories: [...new Set(pages.map(p => p.category))],
+    });
+  }
+
+  if (u.pathname === '/api/wiki/page' && req.method === 'POST') {
+    (async () => {
+      try {
+        const body = JSON.parse(await readBody(req, 4e6));
+        const action = body.action || 'create';
+        if (action === 'delete') {
+          const ok = wiki.deletePage(body.slug || '');
+          if (ok) { try { kb.unindexWikiPage(body.slug); } catch (e) { /* ignore */ } }
+          return sendJSON(res, ok ? 200 : 404, ok ? { ok: true } : { error: 'page not found' });
+        }
+        if (action === 'update') {
+          const page = wiki.updatePage(body.slug || '', {
+            title: body.title, markdown: body.markdown, tags: body.tags,
+            category: body.category, author: body.author, note: body.note,
+          });
+          if (!page) return sendJSON(res, 404, { error: 'page not found' });
+          /* 同步到检索索引（wiki 页面也能被对话 RAG 召回） */
+          try { kb.indexWikiPage(page); } catch (e) { console.error('wiki index failed:', e.message); }
+          return sendJSON(res, 200, { ok: true, page });
+        }
+        if (action === 'import') {
+          const id = body.docId || '';
+          const idx = kb.loadIndex();
+          const doc = idx.docs.find(d => d.id === id);
+          if (!doc) return sendJSON(res, 404, { error: 'document not found' });
+          const chunks = (idx.chunks[id] || []).map(c => c.text).join('\n\n');
+          const page = wiki.importFromDocument({ ...doc, kindLabel: doc.state === 'ok' ? '已解析' : (doc.note || '未解析') }, chunks);
+          return sendJSON(res, 200, { ok: true, page });
+        }
+        const page = wiki.createPage({
+          title: body.title, markdown: body.markdown, tags: body.tags,
+          category: body.category, author: body.author, docId: body.docId,
+        });
+        try { kb.indexWikiPage(page); } catch (e) { console.error('wiki index failed:', e.message); }
+        return sendJSON(res, 200, { ok: true, page });
+      } catch (e) {
+        const msg = String(e.message || e);
+        return sendJSON(res, msg.includes('已存在') || msg.includes('冲突') ? 409 : 400, { error: msg });
+      }
+    })();
+    return;
+  }
+
+  if (u.pathname === '/api/wiki/revisions' && req.method === 'GET') {
+    const slug = u.searchParams.get('slug') || '';
+    const page = wiki.readPage(slug);
+    if (!page) return sendJSON(res, 404, { error: 'page not found' });
+    const files = wiki.listRevisions(slug);
+    const out = files.map(f => {
+      try {
+        const rev = JSON.parse(fs.readFileSync(path.join(wiki.REV_DIR, slug, f), 'utf8'));
+        return { file: f, savedAt: rev.savedAt, version: rev.version, author: rev.author, note: rev.note, length: (rev.markdown || '').length };
+      } catch (e) { return { file: f }; }
+    });
+    return sendJSON(res, 200, { ok: true, slug, current: page.version, revisions: out });
+  }
+
+  if (u.pathname === '/api/wiki/revision' && req.method === 'GET') {
+    const slug = u.searchParams.get('slug') || '';
+    const file = u.searchParams.get('file') || '';
+    if (!/^[\w\-:.]+$/.test(file)) return sendJSON(res, 400, { error: 'bad file' });
+    try {
+      const rev = JSON.parse(fs.readFileSync(path.join(wiki.REV_DIR, slug, file), 'utf8'));
+      return sendJSON(res, 200, { ok: true, revision: rev });
+    } catch (e) { return sendJSON(res, 404, { error: 'revision not found' }); }
   }
 
   // ---- 静态文件 ----

@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>知识库 · Wiki</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+:root { --bg:#f4f6fa; --card:#fff; --border:#e3e8ef; --text:#1f2937; --text-light:#6b7280;
+  --primary:#1a3c6e; --primary-2:#2d5aa0; --accent:#c41e3a; --green:#0e9f6e; --amber:#c27803;
+  --shadow:0 1px 3px rgba(16,42,67,.08); }
+body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  background:var(--bg); color:var(--text); line-height:1.6; }
+.header { background:var(--primary); color:#fff; padding:0 24px; height:56px; display:flex;
+  align-items:center; justify-content:space-between; position:sticky; top:0; z-index:100;
+  box-shadow:0 2px 8px rgba(16,42,67,.2); }
+.header .brand { display:flex; align-items:center; gap:10px; font-size:17px; font-weight:600; }
+.header .nav { display:flex; gap:16px; font-size:13px; }
+.header .nav a { color:#cfe0ff; text-decoration:none; }
+.header .nav a:hover, .header .nav a.on { color:#fff; }
+
+.layout { display:grid; grid-template-columns:240px 1fr 250px; gap:16px;
+  max-width:1440px; margin:0 auto; padding:16px 20px 40px; align-items:start; }
+@media(max-width:1180px){ .layout{grid-template-columns:1fr} .side,.toc{display:none} }
+
+.side { background:var(--card); border:1px solid var(--border); border-radius:12px; box-shadow:var(--shadow);
+  padding:12px; position:sticky; top:72px; max-height:calc(100vh - 90px); overflow:auto; }
+.side h3 { font-size:12.5px; color:var(--primary); font-weight:600; padding-bottom:8px;
+  margin-bottom:8px; border-bottom:1px solid #eef1f6; display:flex; justify-content:space-between; align-items:center; }
+.side input[type=search] { width:100%; padding:7px 9px; border:1px solid var(--border); border-radius:7px;
+  font-size:12.5px; margin-bottom:8px; font-family:inherit; }
+.side input[type=search]:focus { outline:none; border-color:var(--primary-2); }
+.pg { display:block; padding:6px 8px; border-radius:7px; font-size:12.5px; color:var(--text);
+  text-decoration:none; cursor:pointer; border-left:2px solid transparent; }
+.pg:hover { background:#f2f6fd; color:var(--primary-2); }
+.pg.on { background:#eaf1fc; color:var(--primary); font-weight:600; border-left-color:var(--primary-2); }
+.pg .v { float:right; font-size:10.5px; color:var(--text-light); font-weight:400; }
+.cat { font-size:11px; color:var(--text-light); margin:10px 0 3px; padding-left:4px;
+  text-transform:uppercase; letter-spacing:.4px; }
+
+.main { background:var(--card); border:1px solid var(--border); border-radius:12px;
+  box-shadow:var(--shadow); padding:26px 30px; min-height:60vh; }
+.main .bar { display:flex; justify-content:space-between; align-items:center; gap:10px;
+  margin-bottom:14px; padding-bottom:12px; border-bottom:1px solid #eef1f6; flex-wrap:wrap; }
+.main h1 { font-size:23px; color:var(--primary); font-weight:700; line-height:1.35; }
+.meta { font-size:11.5px; color:var(--text-light); margin-top:4px; }
+.btn { border:1px solid var(--border); background:#fff; color:var(--text); border-radius:7px;
+  padding:6px 12px; font-size:12.5px; cursor:pointer; font-family:inherit; transition:all .15s; }
+.btn:hover { border-color:var(--primary-2); color:var(--primary-2); }
+.btn.primary { background:var(--primary-2); border-color:var(--primary-2); color:#fff; }
+.btn.primary:hover { background:var(--primary); border-color:var(--primary); color:#fff; }
+.btn.danger:hover { border-color:var(--accent); color:var(--accent); }
+
+.toc { background:var(--card); border:1px solid var(--border); border-radius:12px; box-shadow:var(--shadow);
+  padding:14px; position:sticky; top:72px; font-size:12.5px; }
+.toc h3 { font-size:12.5px; color:var(--primary); font-weight:600; padding-bottom:8px;
+  margin-bottom:8px; border-bottom:1px solid #eef1f6; }
+.toc a { display:block; color:var(--text-light); text-decoration:none; padding:3px 0; line-height:1.45; }
+.toc a:hover { color:var(--primary-2); }
+.toc a.lv3 { padding-left:12px; font-size:12px; }
+
+/* ---- Markdown 正文 ---- */
+.doc { font-size:14.5px; line-height:1.85; color:#26303d; }
+.doc h1 { font-size:21px; margin:20px 0 10px; color:var(--primary); }
+.doc h2 { font-size:17.5px; margin:22px 0 9px; padding-bottom:6px; border-bottom:1px solid #eef1f6; color:var(--primary); }
+.doc h3 { font-size:15.5px; margin:16px 0 7px; color:#24405f; }
+.doc h4 { font-size:14px; margin:13px 0 6px; }
+.doc p { margin:9px 0; }
+.doc ul, .doc ol { margin:9px 0 9px 22px; }
+.doc li { margin:4px 0; }
+.doc code { background:#f2f5f9; border:1px solid #e6ebf2; border-radius:4px; padding:1px 5px;
+  font-size:12.5px; font-family:Consolas,Monaco,monospace; color:#b02a37; }
+.doc pre { background:#1e2a38; color:#e6edf5; padding:13px 15px; border-radius:9px; overflow-x:auto;
+  margin:12px 0; font-size:12.5px; line-height:1.6; }
+.doc pre code { background:none; border:none; color:inherit; padding:0; }
+.doc blockquote { border-left:3px solid var(--primary-2); background:#f5f8fd; margin:12px 0;
+  padding:8px 14px; color:#4a5568; border-radius:0 7px 7px 0; }
+.doc blockquote p { margin:3px 0; }
+.doc table { border-collapse:collapse; width:100%; margin:12px 0; font-size:13px; }
+.doc th, .doc td { border:1px solid var(--border); padding:7px 10px; text-align:left; }
+.doc th { background:#f5f8fd; color:var(--primary); font-weight:600; }
+.doc tr:nth-child(even) td { background:#fafcfe; }
+.doc hr { border:none; border-top:1px solid var(--border); margin:18px 0; }
+.doc img { max-width:100%; border-radius:8px; }
+
+/* wiki 双链 */
+a.wl { color:var(--primary-2); text-decoration:none; border-bottom:1px dotted var(--primary-2); }
+a.wl:hover { background:#eaf1fc; }
+a.wl.new { color:var(--accent); border-bottom-color:var(--accent); }
+a.wl.new:hover { background:#fdf3f4; }
+
+.tag { display:inline-block; background:#eef4fc; color:var(--primary-2); border:1px solid #d8e5f8;
+  border-radius:20px; padding:1px 9px; font-size:11.5px; margin:0 5px 5px 0; }
+
+.links-box { margin-top:26px; padding-top:16px; border-top:1px solid #eef1f6; }
+.links-box h4 { font-size:12.5px; color:var(--text-light); font-weight:600; margin-bottom:8px; }
+.links-box ul { list-style:none; display:flex; flex-wrap:wrap; gap:7px; }
+.links-box li a { font-size:12.5px; color:var(--primary-2); text-decoration:none;
+  background:#f5f8fd; border:1px solid #e1e9f6; border-radius:7px; padding:4px 10px; display:inline-block; }
+.links-box li a:hover { background:#eaf1fc; }
+
+/* 编辑器 */
+.editor { display:none; }
+.editor.on { display:block; }
+.view { display:block; }
+.view.off { display:none; }
+.ed-grid { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+@media(max-width:900px){ .ed-grid{grid-template-columns:1fr} }
+.ed-grid textarea { width:100%; min-height:460px; border:1px solid var(--border); border-radius:9px;
+  padding:12px 14px; font-family:Consolas,Monaco,"PingFang SC",monospace; font-size:13px;
+  line-height:1.7; resize:vertical; }
+.ed-grid textarea:focus { outline:none; border-color:var(--primary-2); }
+.preview { border:1px solid var(--border); border-radius:9px; padding:12px 16px; overflow:auto;
+  max-height:620px; background:#fcfdff; }
+.fld { margin-bottom:10px; }
+.fld label { display:block; font-size:12px; color:var(--text-light); margin-bottom:4px; }
+.fld input { width:100%; padding:8px 11px; border:1px solid var(--border); border-radius:7px;
+  font-size:13px; font-family:inherit; }
+.fld input:focus { outline:none; border-color:var(--primary-2); }
+.hint { font-size:11.5px; color:var(--text-light); margin-top:5px; }
+.empty { text-align:center; color:var(--text-light); padding:60px 20px; font-size:14px; }
+.empty .big { font-size:40px; display:block; margin-bottom:10px; opacity:.5; }
+.toast { position:fixed; bottom:22px; left:50%; transform:translateX(-50%); background:#1f2937; color:#fff;
+  padding:9px 18px; border-radius:8px; font-size:13px; opacity:0; transition:opacity .25s; z-index:300; pointer-events:none; }
+.toast.on { opacity:1; }
+.rev-list { max-height:300px; overflow:auto; }
+.rev-list div { padding:6px 8px; border-radius:6px; font-size:12px; cursor:pointer; }
+.rev-list div:hover { background:#f2f6fd; }
+</style>
+</head>
+<body>
+<div class="header">
+  <div class="brand">📚 知识库 · Wiki</div>
+  <div class="nav">
+    <a href="/">主界面</a>
+    <a href="/kb.html">文件管理</a>
+    <a href="/wiki.html" class="on">Wiki</a>
+    <a href="/tools.html">工具管理</a>
+  </div>
+</div>
+
+<div class="layout">
+  <aside class="side">
+    <h3><span>页面</span><span id="pgCount" class="v"></span></h3>
+    <input type="search" id="q" placeholder="搜索页面…">
+    <div id="pageList"></div>
+  </aside>
+
+  <main class="main">
+    <div id="viewWrap">
+      <div class="empty" id="emptyBox">
+        <span class="big">📖</span>
+        选择左侧页面，或新建一个
+      </div>
+      <div id="viewBox" style="display:none">
+        <div class="bar">
+          <div>
+            <h1 id="pTitle"></h1>
+            <div class="meta" id="pMeta"></div>
+          </div>
+          <div style="display:flex;gap:8px">
+            <button class="btn" id="btnEdit">✏️ 编辑</button>
+            <button class="btn" id="btnRev">🕘 历史</button>
+            <button class="btn danger" id="btnDel">🗑 删除</button>
+          </div>
+        </div>
+        <div id="pTags" style="margin-bottom:12px"></div>
+        <div class="doc" id="pBody"></div>
+        <div class="links-box" id="pLinks"></div>
+        <div class="links-box" id="pBack"></div>
+      </div>
+    </div>
+
+    <div class="editor" id="editorBox">
+      <div class="bar">
+        <div><h1 id="edTitle">新建页面</h1></div>
+        <div style="display:flex;gap:8px">
+          <button class="btn" id="btnCancel">取消</button>
+          <button class="btn primary" id="btnSave">💾 保存</button>
+        </div>
+      </div>
+      <div class="fld"><label>标题</label><input id="fTitle" placeholder="如：拆单规避招标"></div>
+      <div class="fld"><label>分类</label><input id="fCat" placeholder="如：审计方法" list="catList">
+        <datalist id="catList"></datalist></div>
+      <div class="fld"><label>标签（逗号分隔）</label><input id="fTags" placeholder="招标, 政府采购"></div>
+      <div class="ed-grid">
+        <textarea id="fBody" placeholder="用 Markdown 书写。用 [[页面名]] 建立双向链接。"></textarea>
+        <div class="preview doc" id="fPreview"></div>
+      </div>
+      <div class="hint">支持 <code>[[页面名]]</code> 双向链接；保存后自动重建检索索引，可被对话引用。</div>
+    </div>
+  </main>
+
+  <aside class="toc">
+    <h3>目录</h3>
+    <div id="tocBody" style="color:var(--text-light);font-size:12px">—</div>
+  </aside>
+</div>
+
+<div class="toast" id="toast"></div>
+<script>
+/* ================= 基础 ================= */
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;')
+  .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+function toast(msg){ const t=$('toast'); t.textContent=msg; t.classList.add('on');
+  clearTimeout(t._t); t._t=setTimeout(()=>t.classList.remove('on'),1800); }
+
+/* ================= 内置 Markdown 渲染（离线可用，无 CDN 依赖） ================= */
+function inlineMd(s){
+  let t = esc(s);
+  t = t.replace(/`([^`]+)`/g, '<code>$1</code>');
+  t = t.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  t = t.replace(/(^|[\s(])\*([^*\n]+)\*/g, '$1<em>$2</em>');
+  t = t.replace(/\[\[([^\[\]|]+?)(?:\|([^\[\]]*?))?\]\]/g, (m, target, label) => {
+    const tgt = target.trim();
+    const txt = (label || tgt).trim();
+    const known = window.__pages && window.__pages.some(p => p.title === tgt || p.slug === tgt);
+    return '<a class="wl' + (known ? '' : ' new') + '" data-wl="' + esc(tgt) + '">' + esc(txt) + '</a>';
+  });
+  t = t.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  return t;
+}
+function renderMd(src){
+  const lines = String(src || '').replace(/\r\n/g,'\n').split('\n');
+  const out = [];
+  let i = 0, inCode = false, codeBuf = [], listType = null, tableBuf = [];
+  const flushList = () => { if (listType) { out.push('</' + listType + '>'); listType = null; } };
+  const flushTable = () => {
+    if (!tableBuf.length) return;
+    const rows = tableBuf.filter(r => !/^\s*\|?[\s:|-]+\|?\s*$/.test(r));
+    let html = '<table>';
+    rows.forEach((r, idx) => {
+      const cells = r.replace(/^\s*\|/,'').replace(/\|\s*$/,'').split('|').map(c => c.trim());
+      const tag = idx === 0 ? 'th' : 'td';
+      html += '<tr>' + cells.map(c => '<' + tag + '>' + inlineMd(c) + '</' + tag + '>').join('') + '</tr>';
+    });
+    html += '</table>';
+    out.push(html); tableBuf = [];
+  };
+  while (i < lines.length) {
+    const line = lines[i];
+    if (/^\s*```/.test(line)) {
+      if (inCode) { out.push('<pre><code>' + esc(codeBuf.join('\n')) + '</code></pre>'); codeBuf = []; inCode = false; }
+      else { flushList(); flushTable(); inCode = true; }
+      i++; continue;
+    }
+    if (inCode) { codeBuf.push(line); i++; continue; }
+    if (/^\s*\|.*\|\s*$/.test(line)) { flushList(); tableBuf.push(line); i++; continue; }
+    else if (tableBuf.length) flushTable();
+
+    if (/^\s*$/.test(line)) { flushList(); i++; continue; }
+    const h = line.match(/^(#{1,6})\s+(.*)$/);
+    if (h) { flushList(); out.push('<h' + h[1].length + '>' + inlineMd(h[2]) + '</h' + h[1].length + '>'); i++; continue; }
+    if (/^\s*(---|\*\*\*|___)\s*$/.test(line)) { flushList(); out.push('<hr>'); i++; continue; }
+    const q = line.match(/^>\s?(.*)$/);
+    if (q) {
+      flushList();
+      const buf = [q[1]];
+      i++;
+      while (i < lines.length && /^>\s?/.test(lines[i])) { buf.push(lines[i].replace(/^>\s?/, '')); i++; }
+      out.push('<blockquote><p>' + buf.map(inlineMd).join('<br>') + '</p></blockquote>');
+      continue;
+    }
+    const ul = line.match(/^\s*[-*+]\s+(.*)$/);
+    const ol = line.match(/^\s*\d+[.)]\s+(.*)$/);
+    if (ul || ol) {
+      const want = ul ? 'ul' : 'ol';
+      if (listType !== want) { flushList(); out.push('<' + want + '>'); listType = want; }
+      out.push('<li>' + inlineMd((ul || ol)[1]) + '</li>');
+      i++; continue;
+    }
+    flushList();
+    out.push('<p>' + inlineMd(line) + '</p>');
+    i++;
+  }
+  flushList(); flushTable();
+  if (inCode && codeBuf.length) out.push('<pre><code>' + esc(codeBuf.join('\n')) + '</code></pre>');
+  return out.join('\n');
+}
+
+/* ================= 状态 ================= */
+let CUR = null;          // 当前页面 slug
+let EDITING = false;
+let ORIGIN = null;       // 编辑前的页面（用于取消）
+
+window.__pages = [];
+
+async function api(path, opts){
+  const r = await fetch(path, opts);
+  const t = await r.text();
+  let j; try { j = JSON.parse(t); } catch(e){ j = { error: t.slice(0,200) }; }
+  if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
+  return j;
+}
+
+/* ================= 侧边栏 ================= */
+async function loadList(){
+  const q = $('q').value.trim();
+  const d = await api('/api/wiki' + (q ? '?q=' + encodeURIComponent(q) : ''));
+  window.__pages = d.pages || [];
+  $('pgCount').textContent = d.count;
+  const cats = {};
+  for (const p of window.__pages) (cats[p.category || '未分类'] ||= []).push(p);
+  const dl = $('catList'); dl.innerHTML = (d.categories || []).map(c => '<option value="' + esc(c) + '">').join('');
+  let html = '';
+  if (!window.__pages.length){
+    html = '<div style="font-size:12px;color:var(--text-light);padding:8px 4px">'
+      + (q ? '无匹配页面' : '还没有页面，点右上「新建」') + '</div>';
+  } else {
+    for (const cat of Object.keys(cats).sort()){
+      html += '<div class="cat">' + esc(cat) + '</div>';
+      for (const p of cats[cat]){
+        html += '<a class="pg' + (p.slug === CUR ? ' on' : '') + '" data-slug="' + esc(p.slug) + '">'
+          + esc(p.title) + '<span class="v">v' + (p.version || 1) + '</span></a>';
+      }
+    }
+  }
+  $('pageList').innerHTML = html;
+}
+
+/* ================= 目录 ================= */
+async function buildToc(markdown){
+  const lines = String(markdown || '').split('\n');
+  const items = [];
+  for (const l of lines){
+    const m = l.match(/^(#{2,3})\s+(.*)$/);
+    if (m) items.push({ lv: m[1].length, text: m[2].trim() });
+  }
+  if (!items.length){ $('tocBody').innerHTML = '<span style="color:var(--text-light)">本文无小节标题</span>'; return; }
+  $('tocBody').innerHTML = items.map((it, i) =>
+    '<a href="#h' + i + '">' + esc(it.text) + '</a>').join('');
+  /* 给正文标题打锚点 */
+  const heads = $('pBody').querySelectorAll('h2, h3');
+  heads.forEach((h, i) => { h.id = 'h' + i; });
+}
+
+/* ================= 查看页面 ================= */
+async function openPage(slug){
+  EDITING = false; ORIGIN = null;
+  $('editorBox').classList.remove('on');
+  $('viewWrap').style.display = '';
+  const d = await api('/api/wiki/page?slug=' + encodeURIComponent(slug));
+  const p = d.page;
+  CUR = p.slug;
+  document.title = p.title + ' · Wiki';
+  $('emptyBox').style.display = 'none';
+  $('viewBox').style.display = '';
+  $('pTitle').textContent = p.title;
+  $('pMeta').textContent = 'v' + (p.version || 1) + ' · 更新于 ' + new Date(p.updatedAt).toLocaleString('zh-CN')
+    + ' · 创建 ' + new Date(p.createdAt).toLocaleDateString('zh-CN') + ' · ' + (d.revisions || 0) + ' 个历史版本';
+  $('pTags').innerHTML = (p.tags || []).map(t => '<span class="tag">#' + esc(t) + '</span>').join('');
+  $('pBody').innerHTML = renderMd(p.markdown);
+  bindWikilinks();
+  await buildToc(p.markdown);
+
+  /* 出链：不存在的显示红链，点击可创建 */
+  const links = (d.links || []);
+  $('pLinks').innerHTML = links.length
+    ? '<h4>↗ 本文链接（' + links.length + '）</h4><ul>' + links.map(l =>
+        '<li><a data-goto="' + esc(l.slug || '') + '" data-title="' + esc(l.title) + '" '
+        + 'class="' + (l.exists ? '' : 'new') + '">'
+        + (l.exists ? '' : '✎ ') + esc(l.title) + '</a></li>').join('') + '</ul>'
+    : '<h4>↗ 本文链接</h4><div style="font-size:12px;color:var(--text-light)">暂无，用 [[页面名]] 建立链接</div>';
+
+  const back = (d.backlinks || []);
+  $('pBack').innerHTML = back.length
+    ? '<h4>← 反向链接（' + back.length + '）</h4><ul>' + back.map(b =>
+        '<li><a data-goto="' + esc(b.slug) + '">' + esc(b.title) + '</a></li>').join('') + '</ul>'
+    : '<h4>← 反向链接</h4><div style="font-size:12px;color:var(--text-light)">暂无其他页面引用本文</div>';
+
+  bindNav();
+  await loadList();
+  history.replaceState(null, '', '?slug=' + encodeURIComponent(p.slug));
+}
+
+function bindWikilinks(){
+  $('pBody').querySelectorAll('a.wl').forEach(a => {
+    a.onclick = e => {
+      e.preventDefault();
+      const tgt = a.dataset.wl;
+      const hit = window.__pages.find(p => p.title === tgt || p.slug === tgt);
+      if (hit) openPage(hit.slug);
+      else startCreate(tgt);
+    };
+  });
+}
+
+function bindNav(){
+  document.querySelectorAll('[data-goto]').forEach(a => {
+    a.onclick = e => {
+      e.preventDefault();
+      const slug = a.dataset.goto;
+      if (slug) openPage(slug);
+      else startCreate(a.dataset.title || '');
+    };
+  });
+}
+
+/* ================= 编辑 / 新建 ================= */
+function startCreate(prefillTitle){
+  EDITING = true; ORIGIN = null; CUR = null;
+  $('viewWrap').style.display = 'none';
+  $('editorBox').classList.add('on');
+  $('edTitle').textContent = '新建页面';
+  $('fTitle').value = prefillTitle || '';
+  $('fCat').value = '';
+  $('fTags').value = '';
+  $('fBody').value = prefillTitle ? '# ' + prefillTitle + '\n\n' : '';
+  $('fPreview').innerHTML = renderMd($('fBody').value);
+  document.title = '新建页面 · Wiki';
+  $('fTitle').focus();
+}
+
+async function startEdit(){
+  if (!CUR) return;
+  const d = await api('/api/wiki/page?slug=' + encodeURIComponent(CUR));
+  const p = d.page;
+  ORIGIN = p;
+  EDITING = true;
+  $('viewWrap').style.display = 'none';
+  $('editorBox').classList.add('on');
+  $('edTitle').textContent = '编辑：' + p.title;
+  $('fTitle').value = p.title;
+  $('fCat').value = p.category || '';
+  $('fTags').value = (p.tags || []).join(', ');
+  $('fBody').value = p.markdown || '';
+  $('fPreview').innerHTML = renderMd(p.markdown || '');
+  $('fBody').focus();
+}
+
+function cancelEdit(){
+  EDITING = false;
+  $('editorBox').classList.remove('on');
+  $('viewWrap').style.display = '';
+  if (ORIGIN) openPage(ORIGIN.slug);
+  else {
+    $('viewBox').style.display = 'none';
+    $('emptyBox').style.display = '';
+    CUR = null;
+    document.title = '知识库 · Wiki';
+    loadList();
+  }
+}
+
+async function savePage(){
+  const title = $('fTitle').value.trim();
+  if (!title) { toast('请填写标题'); $('fTitle').focus(); return; }
+  const payload = {
+    title,
+    markdown: $('fBody').value,
+    category: $('fCat').value.trim() || '未分类',
+    tags: $('fTags').value.split(/[,，\s]+/).filter(Boolean),
+    author: '本地用户',
+    note: ORIGIN ? '手动编辑' : '创建页面',
+  };
+  try {
+    let r;
+    if (ORIGIN) {
+      r = await api('/api/wiki/page', { method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ action:'update', slug: ORIGIN.slug, ...payload }) });
+      toast('已保存 v' + (r.page.version || ''));
+    } else {
+      r = await api('/api/wiki/page', { method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ action:'create', ...payload }) });
+      toast('已创建');
+    }
+    EDITING = false;
+    $('editorBox').classList.remove('on');
+    $('viewWrap').style.display = '';
+    await openPage(r.page.slug);
+  } catch(e) { toast('保存失败：' + e.message); }
+}
+
+/* ================= 历史版本 ================= */
+async function showRevisions(){
+  if (!CUR) return;
+  try {
+    const d = await api('/api/wiki/revisions?slug=' + encodeURIComponent(CUR));
+    const revs = d.revisions || [];
+    if (!revs.length) return toast('暂无历史版本');
+    const rows = revs.map(r => '<div data-rev="' + esc(r.file) + '">'
+      + '<b>v' + (r.version || '?') + '</b> · ' + new Date(r.savedAt).toLocaleString('zh-CN')
+      + ' · ' + (r.length || 0) + ' 字 '
+      + (r.note ? '<span style="color:var(--text-light)">· ' + esc(r.note) + '</span>' : '')
+      + '</div>').join('');
+    $('pBack').insertAdjacentHTML('afterend',
+      '<div class="links-box" id="revBox"><h4>🕘 历史版本（点击查看）</h4><div class="rev-list">' + rows + '</div></div>');
+    $('revBox').querySelectorAll('[data-rev]').forEach(el => {
+      el.onclick = async () => {
+        const rev = await api('/api/wiki/revision?slug=' + encodeURIComponent(CUR)
+          + '&file=' + encodeURIComponent(el.dataset.rev));
+        $('pBody').innerHTML = '<div style="padding:8px 12px;background:#fff8e6;border:1px solid #f0d9a8;'
+          + 'border-radius:8px;font-size:12.5px;margin-bottom:14px">历史版本 v' + (rev.revision.version || '?')
+          + '（' + new Date(rev.revision.savedAt).toLocaleString('zh-CN') + '）— 只读预览，如需回滚请复制到编辑框</div>'
+          + renderMd(rev.revision.markdown);
+        bindWikilinks();
+      };
+    });
+  } catch(e) { toast('读取历史失败：' + e.message); }
+}
+
+async function deletePage(){
+  if (!CUR) return;
+  const p = ORIGIN || { title: $('pTitle').textContent };
+  if (!confirm('确定删除「' + p.title + '」？历史版本也会一并删除。')) return;
+  try {
+    await api('/api/wiki/page', { method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ action:'delete', slug: CUR }) });
+    toast('已删除');
+    CUR = null;
+    $('viewBox').style.display = 'none';
+    $('emptyBox').style.display = '';
+    await loadList();
+  } catch(e) { toast('删除失败：' + e.message); }
+}
+
+/* ================= 事件绑定 ================= */
+$('pageList').addEventListener('click', e => {
+  const a = e.target.closest('a.pg');
+  if (a) openPage(a.dataset.slug);
+});
+$('q').addEventListener('input', () => loadList());
+$('btnEdit').onclick = startEdit;
+$('btnRev').onclick = showRevisions;
+$('btnDel').onclick = deletePage;
+$('btnCancel').onclick = cancelEdit;
+$('btnSave').onclick = savePage;
+$('fBody').addEventListener('input', () => { $('fPreview').innerHTML = renderMd($('fBody').value); });
+$('fBody').addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); savePage(); }
+});
+
+/* 新建按钮：复用顶栏，在侧边栏标题旁插入 */
+(function addNewBtn(){
+  const h = document.querySelector('.side h3');
+  const b = document.createElement('button');
+  b.className = 'btn'; b.textContent = '+ 新建'; b.style.padding = '2px 8px'; b.style.fontSize = '11.5px';
+  b.onclick = () => startCreate('');
+  h.appendChild(b);
+})();
+
+/* ================= 启动 ================= */
+(async function boot(){
+  await loadList();
+  const slug = new URLSearchParams(location.search).get('slug');
+  if (slug) { try { await openPage(slug); } catch(e) { toast('页面不存在'); } }
+})();
+</script>
+</body>
+</html>

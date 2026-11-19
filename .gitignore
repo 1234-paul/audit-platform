@@ -7,3 +7,6 @@ uploads/
 kb/index.json
 kb/docs/*
 !kb/docs/.gitkeep
+wiki/wiki_shot.png
+wiki_shot.png
+kb/wiki/

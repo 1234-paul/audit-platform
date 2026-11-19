@@ -115,7 +115,7 @@ function tokenize(text) {
 }
 
 /* 切片：按段落聚合到 ~700 字，重叠 80 字 */
-function chunkText(text, size = 700, overlap = 80) {
+function chunkText(text, size = 700, overlap = 80, minLen = 40) {
   const clean = text.replace(/\r\n/g, '\n').replace(/\u0000/g, '')
     .replace(/\n{3,}/g, '\n\n').trim();
   if (!clean) return [];
@@ -134,7 +134,7 @@ function chunkText(text, size = 700, overlap = 80) {
     else buf = buf ? buf + '\n\n' + p : p;
   }
   if (buf) chunks.push(buf);
-  return chunks.map(c => c.trim()).filter(c => c.length > 40);
+  return chunks.map(c => c.trim()).filter(c => c.length > minLen);
 }
 
 /* ---------------- 写入 / 删除 ---------------- */
@@ -210,6 +210,31 @@ function deleteDocument(id) {
     if (f) fs.unlinkSync(path.join(DOC_DIR, f));
   } catch (e) { /* ignore */ }
   return true;
+}
+
+/* 重设某文档的可索引正文（wiki 编辑后重建切片），保留原文件与 id */
+function updateDocumentText(id, text, opts = {}) {
+  const idx = loadIndex();
+  const doc = idx.docs.find(d => d.id === id);
+  if (!doc) return null;
+  const clean = String(text || '');
+  const chunks = chunkText(clean, 700, 80, opts.minChunkLen ?? 40);
+  if ('title' in opts) doc.title = opts.title;
+  if ('category' in opts) doc.category = opts.category;
+  if ('tags' in opts) doc.tags = (opts.tags || []).filter(Boolean);
+  doc.chars = clean.length;
+  doc.chunkCount = chunks.length;
+  doc.state = chunks.length ? 'ok' : 'archived';
+  if (!chunks.length) doc.note = '内容过短，未建立索引';
+  else delete doc.note;
+  doc.at = Date.now();
+  idx.chunks[id] = chunks.map((c, i) => {
+    const tf = {};
+    for (const t of tokenize(c)) tf[t] = (tf[t] || 0) + 1;
+    return { i, text: c, tf };
+  });
+  saveIndex(idx);
+  return doc;
 }
 
 /* ---------------- 检索（TF-IDF 简化 + 覆盖度加权） ---------------- */
@@ -294,4 +319,48 @@ async function extractText(name, buf) {
   return { text: buf.toString('utf8').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, '') };
 }
 
-module.exports = { addDocument, deleteDocument, search, buildContext, stats, loadIndex, extractText, KB_DIR, DOC_DIR, chunkText, tokenize };
+/* 将 wiki 页面写入检索索引：没有对应文档时自动创建（id 取 wiki-<slug>） */
+function indexWikiPage(page) {
+  if (!page || !page.slug) return null;
+  const idx = loadIndex();
+  const id = page.docId || ('wiki-' + page.slug);
+  const text = String(page.markdown || '');
+  const chunks = chunkText(text, 700, 80, 20);
+
+  let doc = idx.docs.find(d => d.id === id);
+  if (!doc) {
+    doc = { id, name: (page.title || page.slug) + '.md', ext: '.md', size: text.length, kind: 'wiki' };
+    idx.docs.push(doc);
+  }
+  doc.name = (page.title || page.slug) + '.md';
+  doc.title = page.title || page.slug;
+  doc.category = page.category || '未分类';
+  doc.tags = page.tags || [];
+  doc.wikiSlug = page.slug;
+  doc.chars = text.length;
+  doc.chunkCount = chunks.length;
+  doc.state = chunks.length ? 'ok' : 'archived';
+  doc.at = Date.now();
+  if (!chunks.length) doc.note = '内容过短，未建立索引';
+  else delete doc.note;
+
+  idx.chunks[id] = chunks.map((c, i) => {
+    const tf = {};
+    for (const t of tokenize(c)) tf[t] = (tf[t] || 0) + 1;
+    return { i, text: c, tf };
+  });
+  saveIndex(idx);
+  return doc;
+}
+
+/* 删除 wiki 页面对应的索引条目 */
+function unindexWikiPage(slug) {
+  const idx = loadIndex();
+  const id = 'wiki-' + slug;
+  const before = idx.docs.length;
+  idx.docs = idx.docs.filter(d => d.id !== id);
+  delete idx.chunks[id];
+  if (idx.docs.length !== before) saveIndex(idx);
+}
+
+module.exports = { addDocument, updateDocumentText, indexWikiPage, unindexWikiPage, deleteDocument, search, buildContext, stats, loadIndex, extractText, KB_DIR, DOC_DIR, chunkText, tokenize };

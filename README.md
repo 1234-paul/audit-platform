@@ -13,6 +13,8 @@ node server.js        # 然后打开 http://127.0.0.1:8777/
 - `agent.html` — 单个 Agent 独立工作台（`/agent.html?id=<toolId>`）
 - `tools.html` — 工具管理页（分类/搜索/启停/增删改，保存写回 tools.json）
 - `kb.html` — **知识库管理页**（上传入库、切片索引、检索测试、删除）
+- `wiki.html` — **Wiki 页**（Markdown 页面、双向链接、版本历史、分类目录）
+- `wiki.js` — Wiki 存储层（页面/版本/链接解析，文件即数据库）
 - `tools.json` — 工具注册表（22 工具 / 6 分类）
 - `kb.js` — 知识库引擎（多格式文本提取 → 切片 → 倒排索引 → TF-IDF 检索）
 - `server.js` — 静态服务 + API
@@ -47,6 +49,26 @@ node server.js
 ```
 
 > 2026-11-09 由会话残留记录重建（原目录丢失）。
+
+## Wiki 模式
+
+把知识库当维基来编：页面是 Markdown，用 `[[页面名]]` 互链。
+
+| 接口 | 说明 |
+|---|---|
+| `GET /api/wiki?q=&category=` | 页面列表（含摘要、版本、反链数） |
+| `GET /api/wiki/page?slug=` | 单页：正文 + 出链 + 反链 + 版本数 |
+| `POST /api/wiki/page` | `action: create / update / delete / import` |
+| `GET /api/wiki/revisions?slug=` | 历史版本列表 |
+| `GET /api/wiki/revision?slug=&file=` | 单个历史版本内容（只读预览） |
+
+- **双链**：`[[页面名]]` 自动解析；目标不存在时渲染为红链，点击直接新建
+- **反链**：自动汇总「哪些页面引用了本页」，无需手动维护
+- **版本**：每次保存留一份快照（每页保留最近 50 版），可查看回滚
+- **分类/标签**：侧边栏按分类分组，标签显示在标题下方
+- **进检索**：页面保存后自动重建切片索引，对话 RAG 能直接引用
+- 存储：`kb/wiki/pages/<slug>.json` + `kb/wiki/revisions/<slug>/`，纯文件，可 git 管理
+- Markdown 渲染器内置（不依赖 CDN），离线可用
 
 ## 云端联动
 
