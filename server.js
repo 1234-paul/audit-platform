@@ -56,6 +56,7 @@ function platformAllows(platform, cat) {
 const root = process.platform === 'win32'
   ? path.resolve('C:/Users/HUAWEI/.openclaw/workspace/audit_platform')
   : __dirname;
+const PORT = Number(process.env.PORT) || 8777;
 const toolsFile = path.join(root, 'tools.json');
 const uploadsDir = path.join(root, 'uploads');
 if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
@@ -933,4 +934,25 @@ http.createServer((req, res) => {
   }
   res.writeHead(200, { 'Content-Type': MIME[path.extname(fp)] || 'application/octet-stream' });
   fs.createReadStream(fp).pipe(res);
-}).listen(8777, () => console.log('up on 8777'));
+}).listen(PORT, () => {
+  console.log('');
+  console.log('  审计智能平台已启动');
+  console.log('  访问地址: http://127.0.0.1:' + PORT);
+  console.log('  停止服务: Ctrl+C');
+  console.log('');
+}).on('error', (e) => {
+  if (e.code === 'EADDRINUSE') {
+    console.error('');
+    console.error('  [启动失败] 端口 ' + PORT + ' 已被占用');
+    console.error('');
+    console.error('  可能已有一个实例在运行。处理办法：');
+    console.error('    1. 先试着打开 http://127.0.0.1:' + PORT);
+    console.error('    2. 查出并结束占用进程: netstat -ano | findstr :' + PORT);
+    console.error('       taskkill /PID <PID> /F');
+    console.error('    3. 或换个端口: set PORT=8778 && node server.js');
+    console.error('');
+    process.exit(1);
+  }
+  console.error('[启动失败]', e.message);
+  process.exit(1);
+});
