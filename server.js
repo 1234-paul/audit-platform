@@ -817,8 +817,20 @@ http.createServer((req, res) => {
         backlinks: (back.get(p.slug) || []).length,
         outlinks: links.length,
         updatedAt: p.updatedAt,
+        createdAt: p.createdAt,
       };
     });
+
+    /* 渐进揭示顺序：按创建时间，同时间按标题 */
+    const order = [...nodes]
+      .sort((a, b) => {
+        const ta = Date.parse(a.createdAt || 0) || 0;
+        const tb = Date.parse(b.createdAt || 0) || 0;
+        return ta - tb || String(a.title).localeCompare(String(b.title));
+      })
+      .map(n => n.id);
+    nodes.forEach(n => { n.order = order.indexOf(n.id); });
+
 
     const edges = [];
     const seen = new Set();
@@ -865,11 +877,19 @@ http.createServer((req, res) => {
       edges,
       categories: Object.entries(catCount).map(([name, count]) => ({ name, count }))
         .sort((a, b) => b.count - a.count),
+      tagStats: (() => {
+        const m = new Map();
+        for (const n of nodes) for (const tg of (n.tags || [])) m.set(tg, (m.get(tg) || 0) + 1);
+        return [...m.entries()].map(([name, count]) => ({ name, count }))
+          .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+      })(),
+      order,
       stats: {
         pages: pages.length,
         links: edges.filter(e => e.kind === 'link').length,
         missing: missing.length,
         isolated: nodes.filter(n => !n.missing && n.backlinks === 0 && n.outlinks === 0).length,
+        tags: new Set(nodes.flatMap(n => n.tags || [])).size,
       },
     });
   }
