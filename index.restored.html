@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>审计智能平台 · Audit Platform</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+
+/* ===== 图标系统：内联 SVG，不依赖 Google Fonts ===== */
+.mi {
+  display:inline-block; width:1em; height:1em; vertical-align:-0.125em;
+  fill:none; stroke:currentColor; stroke-width:2;
+  stroke-linecap:round; stroke-linejoin:round; flex-shrink:0;
+}
+.mi-fill { fill:currentColor; stroke:none; }
+
+:root {
+  --bg:#f4f6fa; --card:#ffffff; --border:#e3e8ef;
+  --text:#1f2937; --text-light:#6b7280;
+  --primary:#1a3c6e; --primary-2:#2d5aa0;
+  --accent:#c41e3a; --green:#0e9f6e; --amber:#c27803;
+  --shadow:0 1px 3px rgba(16,42,67,.08);
+  --chat-h:600px;          /* ← 5月版的可调高度 */
+}
+
+body {
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  background:var(--bg); color:var(--text); line-height:1.6;
+}
+@keyframes fadeIn { from{opacity:0;transform:translateY(6px)} to{opacity:1;transform:none} }
+
+/* ===== 顶栏 ===== */
+.header {
+  background:var(--primary); color:#fff; padding:0 24px; height:56px;
+  display:flex; align-items:center; justify-content:space-between;
+  position:sticky; top:0; z-index:100; box-shadow:0 2px 8px rgba(16,42,67,.2);
+}
+.header .brand { display:flex; align-items:center; gap:10px; font-size:17px; font-weight:600; }
+.header .brand .mi { font-size:20px; }
+.userbox { display:flex; align-items:center; gap:12px; font-size:13px; }
+.avatar {
+  width:30px; height:30px; border-radius:50%; background:var(--primary-2);
+  display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:600;
+}
+
+/* ===== 平台切换栏 ===== */
+div#pfBarWrap { max-width:1240px; margin:0 auto; padding:16px 24px 0; }
+.pf-bar { display:flex; gap:10px; flex-wrap:wrap; }
+.pf-btn {
+  display:flex; align-items:center; gap:8px; background:#fff; border:1px solid var(--border);
+  border-radius:10px; padding:9px 16px; cursor:pointer; font-family:inherit; font-size:13.5px;
+  color:var(--text); transition:all .16s; box-shadow:var(--shadow);
+}
+.pf-btn:hover { border-color:var(--pf); color:var(--pf); transform:translateY(-1px); }
+.pf-btn.on { background:var(--pf); border-color:var(--pf); color:#fff; box-shadow:0 3px 10px rgba(16,42,67,.18); }
+.pf-btn .pf-ico { font-size:15px; line-height:1; }
+.pf-btn .pf-nm { font-weight:500; }
+.pf-hint { font-size:12px; color:var(--text-light); margin-top:7px; }
+
+/* ===== 布局 ===== */
+.layout {
+  display:grid; grid-template-columns:280px 1fr; gap:16px;
+  max-width:1240px; margin:0 auto; padding:16px 24px 40px; align-items:start;
+}
+@media(max-width:900px){ .layout{grid-template-columns:1fr} }
+
+.sidebar { display:flex; flex-direction:column; gap:14px; position:sticky; top:72px; }
+.panel {
+  background:var(--card); border:1px solid var(--border); border-radius:12px;
+  box-shadow:var(--shadow); padding:15px;
+}
+.panel h3 {
+  font-size:13px; color:var(--primary); font-weight:600; padding-bottom:9px;
+  margin-bottom:11px; border-bottom:1px solid #eef1f6;
+  display:flex; align-items:center; gap:7px;
+}
+.panel h3 .mi { font-size:15px; }
+
+/* ===== 工具按钮 ===== */
+.agent-tools { display:flex; flex-direction:column; gap:7px; }
+.agent-tool-btn {
+  display:flex; align-items:center; gap:9px; padding:8px 11px;
+  background:#f8fafd; border:1px solid var(--border); border-radius:8px;
+  font-size:13px; color:var(--text); text-decoration:none; transition:all .15s;
+  font-family:inherit; cursor:pointer;
+}
+.agent-tool-btn:hover { border-color:var(--accent); color:var(--accent); }
+.agent-tool-btn .mi { font-size:16px; }
+.agent-tool-btn.own { border-color:var(--primary-2); background:#f5f9ff; }
+.agent-tool-btn .own-dot { color:var(--primary-2); font-size:8px; margin-left:auto; opacity:.8; }
+
+/* ===== 聊天区（5月版：固定高度 + .short 变体）===== */
+.chat-box {
+  border:1px solid var(--border); border-radius:12px; overflow:hidden;
+  background:var(--card); box-shadow:var(--shadow);
+}
+.chat-titlebar {
+  display:flex; align-items:center; justify-content:space-between; padding:10px 14px;
+  border-bottom:1px solid var(--border); background:#fafbfd;
+  font-size:13.5px; font-weight:600; color:var(--primary);
+}
+.chat-titlebar .mi { font-size:16px; }
+.chat-titlebar .right { display:flex; align-items:center; gap:10px; font-weight:400; font-size:12px; color:var(--text-light); }
+.chat-titlebar .right a {
+  display:inline-flex; align-items:center; gap:4px;
+  color:var(--primary-2); text-decoration:none;
+}
+.chat-titlebar .right a:hover { text-decoration:underline; }
+.chat-titlebar .right .mi { font-size:14px; }
+
+.chat-messages { height:var(--chat-h); overflow-y:auto; padding:14px; }
+.chat-messages.short { height:400px; }        /* ← 5月版就有的变体 */
+
+.chat-msg { margin-bottom:12px; display:flex; gap:8px; animation:fadeIn .3s ease; }
+.chat-msg.user { flex-direction:row-reverse; }
+.chat-msg .chat-avatar {
+  width:30px; height:30px; border-radius:50%; display:flex; align-items:center;
+  justify-content:center; font-size:13px; flex-shrink:0; font-weight:600;
+  background:#eef2f8; color:var(--primary);
+}
+.chat-msg.user .chat-avatar { background:var(--primary); color:#fff; }
+.chat-msg.bot .chat-avatar { background:var(--primary-2); color:#fff; }
+
+.chat-bubble {
+  max-width:78%; background:#f1f4f9; border:1px solid var(--border);
+  border-radius:10px; padding:9px 12px; font-size:13.5px; overflow-wrap:anywhere;
+}
+.chat-msg.user .chat-bubble { max-width:72%; background:var(--primary); color:#fff; border-color:var(--primary); }
+.chat-bubble h4,.chat-bubble h5 { margin:8px 0 4px; font-size:13px; color:var(--primary); }
+.chat-bubble ul,.chat-bubble ol { margin:4px 0 8px 18px; }
+.chat-bubble li { margin-bottom:3px; }
+.chat-bubble p { margin-bottom:6px; }
+.chat-bubble p:last-child { margin-bottom:0; }
+.chat-bubble code { background:#e8edf5; padding:1px 5px; border-radius:4px; font-size:12.5px; }
+.chat-bubble pre { background:#0f1b2d; color:#dbe7ff; padding:10px 12px; border-radius:8px; overflow-x:auto; margin:8px 0; }
+.chat-bubble pre code { background:none; color:inherit; padding:0; }
+.chat-bubble table { border-collapse:collapse; margin:8px 0; font-size:12.5px; width:100%; }
+.chat-bubble th,.chat-bubble td { border:1px solid var(--border); padding:4px 8px; text-align:left; }
+.chat-bubble th { background:#eef2f8; }
+
+.chat-input-row {
+  display:flex; gap:8px; padding:10px 12px; border-top:1px solid var(--border); background:#fafbfd;
+}
+.chat-input-row textarea {
+  flex:1; resize:none; border:1px solid var(--border); border-radius:9px; padding:9px 11px;
+  font-size:13.5px; font-family:inherit; height:42px; line-height:1.45; outline:none;
+  transition:border-color .15s;
+}
+.chat-input-row textarea:focus { border-color:var(--primary-2); box-shadow:0 0 0 3px rgba(45,90,160,.09); }
+.send-btn {
+  background:var(--primary); color:#fff; border:none; border-radius:9px; padding:0 18px;
+  font-size:13.5px; cursor:pointer; display:flex; align-items:center; gap:6px;
+  white-space:nowrap; transition:background .15s; font-family:inherit;
+}
+.send-btn:hover { background:var(--primary-2); }
+.send-btn:active { transform:translateY(1px); }
+.send-btn .mi { font-size:15px; }
+
+/* ===== 场景条 ===== */
+.scn-bar {
+  display:flex; align-items:center; gap:9px; padding:8px 12px;
+  border-top:1px solid var(--border); background:#f8fafd; overflow-x:auto;
+}
+.scn-bar .scn-label { font-size:11.5px; color:var(--text-light); white-space:nowrap; flex:none; }
+.scn-chips { display:flex; gap:6px; flex-wrap:nowrap; }
+.scn-chip {
+  display:inline-flex; align-items:center; gap:4px; background:#fff; border:1px solid var(--border);
+  border-radius:20px; padding:4px 11px; font-size:12px; cursor:pointer; white-space:nowrap;
+  font-family:inherit; color:var(--text); transition:all .15s;
+}
+.scn-chip:hover { border-color:var(--primary-2); color:var(--primary-2); }
+.scn-chip.on { background:var(--primary-2); border-color:var(--primary-2); color:#fff; font-weight:500; }
+.scn-chip.none { color:var(--text-light); }
+
+/* ===== 执行轨迹 ===== */
+.trace {
+  margin:8px 0 0; padding:9px 11px; background:#f7f9fc;
+  border:1px solid #e4ebf5; border-radius:8px; font-size:11.5px;
+}
+.trace .tr-h { color:var(--primary); font-weight:600; margin-bottom:6px; }
+.trace .tr-step { display:flex; align-items:flex-start; gap:7px; padding:2px 0; line-height:1.5; }
+.trace .tr-dot { width:6px; height:6px; border-radius:50%; margin-top:5px; flex:none; background:#9aa7b8; }
+.trace .tr-dot.done { background:var(--green); }
+.trace .tr-dot.warn,.trace .tr-dot.ready { background:var(--amber); }
+.trace .tr-dot.fail,.trace .tr-dot.error { background:var(--accent); }
+.trace .tr-dot.skip { background:#c3ceda; }
+.trace .tr-nm { font-weight:500; color:#31445e; }
+.trace .tr-out { color:#5b6875; }
+.trace .tr-need { color:#8a6d1f; }
+.trace .tr-foot { margin-top:6px; padding-top:6px; border-top:1px dashed #dde5ef; color:var(--text-light); }
+
+/* ===== 快捷指令 ===== */
+.quick-links { display:flex; flex-wrap:wrap; gap:7px; }
+.quick-link {
+  font-size:12px; padding:5px 10px; background:#f2f6fd; border:1px solid #dce7f5;
+  border-radius:7px; color:var(--primary-2); cursor:pointer; font-family:inherit; transition:all .15s;
+}
+.quick-link:hover { background:#e8f0fd; border-color:var(--primary-2); }
+
+/* ===== 知识库引用 ===== */
+.kb-src {
+  margin-top:8px; border-top:1px dashed var(--border); padding-top:6px;
+  font-size:11.5px; color:var(--text-light);
+}
+.kb-src b { color:var(--primary-2); font-weight:600; }
+.kb-src ul { margin:3px 0 0 16px; }
+.kb-src li { margin-bottom:1px; }
+
+/* ===== 高度切换按钮 ===== */
+.h-toggle {
+  border:1px solid var(--border); background:#fff; color:var(--text-light); cursor:pointer;
+  border-radius:6px; padding:2px 8px; font-size:11.5px; font-family:inherit; transition:all .15s;
+}
+.h-toggle:hover { border-color:var(--primary-2); color:var(--primary-2); }
+</style>
+</head>
+<body>
+
+<!-- ===== SVG 图标定义 ===== -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 2 4 6v6c0 5 3.4 9.4 8 10 4.6-.6 8-5 8-10V6l-8-4z"/></symbol>
+    <symbol id="i-robot" viewBox="0 0 24 24"><rect x="4" y="7" width="16" height="12" rx="2"/><circle cx="9" cy="13" r="1.2"/><circle cx="15" cy="13" r="1.2"/><path d="M12 3v4M9 19v2M15 19v2"/></symbol>
+    <symbol id="i-tools" viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0 5 5l-9 9a2.8 2.8 0 0 1-4-4l8-10z"/><path d="M6 6l3 3"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 4h7a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H4z"/><path d="M20 4h-6a3 3 0 0 0-3 3v13a2 2 0 0 1 2-2h7z"/></symbol>
+    <symbol id="i-flow" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="6" rx="1"/><rect x="14" y="15" width="7" height="6" rx="1"/><path d="M6.5 9v5a2 2 0 0 0 2 2h5"/></symbol>
+    <symbol id="i-graph" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="8" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M8.2 7.2 15.8 8M7.3 8.2l3.4 7.6M16.6 10.2l-3.3 5.6"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3 3 8l9 5 9-5-9-5z"/><path d="M3 13l9 5 9-5"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M4 12 20 4l-7 16-2.5-6.5L4 12z"/></symbol>
+    <symbol id="i-brain" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3"/></symbol>
+    <symbol id="i-zap" viewBox="0 0 24 24"><path d="M13 2 4 14h6l-1 8 9-12h-6l1-8z"/></symbol>
+    <symbol id="i-expand" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/></symbol>
+  </defs>
+</svg>
+
+<header class="header">
+  <div class="brand">
+    <svg class="mi"><use href="#i-shield"/></svg>
+    审计智能平台
+    <span style="font-weight:400;opacity:.7;font-size:13px;">Audit Platform</span>
+  </div>
+  <div class="userbox">
+    <span id="clock" style="opacity:.8;"></span>
+    <div class="avatar">审计</div>
+  </div>
+</header>
+
+<div id="pfBarWrap">
+  <div class="pf-bar" id="pfBar"></div>
+  <div class="pf-hint" id="pfTagline"></div>
+</div>
+
+<div class="layout">
+  <aside class="sidebar">
+    <div class="panel">
+      <h3><svg class="mi"><use href="#i-robot"/></svg> 审计 Agent 工具</h3>
+      <div class="agent-tools" id="agentTools">
+        <button class="agent-tool-btn" disabled>工具加载中…</button>
+      </div>
+      <div style="display:flex;gap:14px;margin-top:12px;flex-wrap:wrap;font-size:12px;">
+        <a href="/tools.html" style="display:inline-flex;align-items:center;gap:5px;color:var(--primary-2);text-decoration:none;">
+          <svg class="mi"><use href="#i-tools"/></svg>管理工具库</a>
+        <a href="/kb.html" style="display:inline-flex;align-items:center;gap:5px;color:var(--primary-2);text-decoration:none;">
+          <svg class="mi"><use href="#i-book"/></svg>知识库</a>
+        <a href="/wiki.html" style="display:inline-flex;align-items:center;gap:5px;color:var(--primary-2);text-decoration:none;">
+          <svg class="mi"><use href="#i-book"/></svg>Wiki</a>
+      </div>
+      <div style="display:flex;gap:14px;margin-top:8px;flex-wrap:wrap;font-size:12px;">
+        <a href="/graph.html" style="display:inline-flex;align-items:center;gap:5px;color:var(--primary-2);text-decoration:none;">
+          <svg class="mi"><use href="#i-graph"/></svg>图谱</a>
+        <a href="/workflow.html" style="display:inline-flex;align-items:center;gap:5px;color:var(--primary-2);text-decoration:none;">
+          <svg class="mi"><use href="#i-flow"/></svg>编排</a>
+        <a href="/architecture.html" style="display:inline-flex;align-items:center;gap:5px;color:var(--primary-2);text-decoration:none;">
+          <svg class="mi"><use href="#i-layers"/></svg>架构</a>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h3><svg class="mi"><use href="#i-zap"/></svg> 快捷指令</h3>
+      <div class="quick-links" id="quickLinks"></div>
+    </div>
+  </aside>
+
+  <main>
+    <div class="chat-box">
+      <div class="chat-titlebar">
+        <span style="display:flex;align-items:center;gap:7px;">
+          <svg class="mi"><use href="#i-brain"/></svg> 审计智能助手
+        </span>
+        <span class="right">
+          <button class="h-toggle" id="btnHeight" title="切换聊天区高度">600px ⇅</button>
+          <span class="mi" id="engineBadge" style="font-size:11px;">连接中…</span>
+        </span>
+      </div>
+      <div class="chat-messages" id="chatMessages"></div>
+      <div class="scn-bar" id="scnBar">
+        <span class="scn-label">场景</span>
+        <div class="scn-chips" id="scnChips"></div>
+      </div>
+      <div class="chat-input-row">
+        <textarea id="chatInput" placeholder="输入审计问题，或点击左侧 Agent 工具…（Enter 发送，Shift+Enter 换行）"></textarea>
+        <button class="send-btn" id="sendBtn">
+          <svg class="mi"><use href="#i-send"/></svg>发送
+        </button>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script src="/platform.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const chatBox = $('chatMessages');
+const chatInput = $('chatInput');
+
+function esc(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function md(text) {
+  if (typeof marked !== 'undefined' && marked.parse) {
+    try { return marked.parse(text); } catch (e) { }
+  }
+  return '<p>' + esc(text).replace(/\n/g, '<br>') + '</p>';
+}
+
+/* ===== 消息渲染（5月版结构：圆形头像 + 气泡）===== */
+function addMsg(role, content) {
+  const div = document.createElement('div');
+  div.className = 'chat-msg ' + role;
+  const av = role === 'user' ? '我' : 'AI';
+  div.innerHTML = '<div class="chat-avatar">' + av + '</div>'
+    + '<div class="chat-bubble">' + (role === 'user' ? '<p>' + esc(content) + '</p>' : md(content)) + '</div>';
+  chatBox.appendChild(div);
+  chatBox.scrollTop = chatBox.scrollHeight;
+  return div;
+}
+
+/* ===== 聊天区高度切换（还原 .short 变体）===== */
+let shortMode = false;
+$('btnHeight').onclick = () => {
+  shortMode = !shortMode;
+  chatBox.classList.toggle('short', shortMode);
+  $('btnHeight').textContent = shortMode ? '400px ⇅' : '600px ⇅';
+};
+
+/* ===== 工具注册表 ===== */
+let REGISTRY = { categories: [], tools: [] };
+const FALLBACK_REPLY = '工具注册表加载失败（请通过 http://127.0.0.1:8777/ 访问）。';
+
+async function loadRegistry() {
+  try {
+    const pfid = window.AuditPlatform ? window.AuditPlatform.id : 'general';
+    const r = await fetch('/api/tools?platform=' + encodeURIComponent(pfid));
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    REGISTRY = await r.json();
+  } catch (e) {
+    console.warn('tool registry load failed:', e);
+    REGISTRY = { categories: [], tools: [] };
+  }
+  renderTools();
+  return REGISTRY;
+}
+
+function enabledTools() {
+  return REGISTRY.tools.filter(t => t.enabled !== false);
+}
+
+function renderTools() {
+  const el = $('agentTools');
+  const tools = enabledTools();
+  if (!tools.length) {
+    el.innerHTML = '<button class="agent-tool-btn" disabled>暂无启用工具 · 去管理</button>';
+    return;
+  }
+  el.innerHTML = tools.map(t => {
+    const own = Boolean(t.platform);
+    return '<a class="agent-tool-btn' + (own ? ' own' : '') + '"'
+      + ' href="/agent.html?id=' + encodeURIComponent(t.id)
+      + '&platform=' + encodeURIComponent(t.platform || (window.AuditPlatform ? window.AuditPlatform.id : 'general'))
+      + '" title="' + esc(t.description || t.name) + '">'
+      + '<svg class="mi"><use href="#i-tools"/></svg>'
+      + esc(t.name) + (own ? '<span class="own-dot">●</span>' : '') + '</a>';
+  }).join('');
+}
+
+function pickTool(text) {
+  const t = text.toLowerCase();
+  for (const tool of enabledTools()) {
+    if ((tool.keywords || []).some(k => t.includes(String(k).toLowerCase()))) return tool;
+  }
+  return null;
+}
+
+/* ===== 快捷指令 ===== */
+const QUICK_PROMPTS = [
+  '围标分析', '发票连号', '补贴冒领比对', '预算执行分析',
+  '拆单规避招标', '生成审计日报'
+];
+$('quickLinks').innerHTML = QUICK_PROMPTS.map(p =>
+  '<button class="quick-link" data-prompt="' + esc(p) + '">' + esc(p) + '</button>').join('');
+$('quickLinks').querySelectorAll('.quick-link').forEach(b => {
+  b.onclick = () => { chatInput.value = b.dataset.prompt; chatInput.focus(); };
+});
+
+/* ===== 大模型探测 ===== */
+let LLM_ONLINE = false;
+async function probeLLM() {
+  const badge = $('engineBadge');
+  try {
+    const r = await fetch('/api/chat', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messages: [{ role: 'user', content: 'hi' }], useKB: false })
+    });
+    if (r.ok) {
+      LLM_ONLINE = true;
+      badge.textContent = '大模型在线';
+      badge.style.color = 'var(--green)';
+    } else throw new Error('HTTP ' + r.status);
+  } catch (e) {
+    LLM_ONLINE = false;
+    badge.textContent = '本地规则';
+    badge.style.color = 'var(--amber)';
+  }
+}
+
+/* ===== 知识库引用 ===== */
+function kbFooter(kbHits) {
+  if (!Array.isArray(kbHits) || !kbHits.length) return '';
+  const seen = new Set(), items = [];
+  for (const h of kbHits) {
+    const key = h.docId + '#' + h.chunk;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    items.push('<li>《' + esc(h.title || h.name) + '》片段 ' + (h.chunk + 1) + '</li>');
+  }
+  return '<div class="kb-src"><b>📖 知识库引用</b><ul>' + items.join('') + '</ul></div>';
+}
+
+/* ===== 场景编排 ===== */
+let SCENARIOS = [];
+let ACTIVE_SCN = null;
+
+async function loadScenarios() {
+  try {
+    const r = await fetch('/api/architecture');
+    const d = await r.json();
+    if (!d.ok) return;
+    const pfid = window.AuditPlatform ? window.AuditPlatform.id : 'general';
+    SCENARIOS = (d.scenarios || []).filter(s => s.app === pfid);
+  } catch (e) { SCENARIOS = []; }
+  renderScnChips();
+}
+
+function renderScnChips() {
+  const el = $('scnChips');
+  if (!el) return;
+  const chips = ['<button class="scn-chip none' + (!ACTIVE_SCN ? ' on' : '') + '" data-scn="">自由提问</button>'];
+  for (const s of SCENARIOS) {
+    chips.push('<button class="scn-chip' + (ACTIVE_SCN === s.id ? ' on' : '') + '" data-scn="' + esc(s.id) + '"'
+      + ' title="' + esc(s.goal || '') + '">' + esc(s.name) + '</button>');
+  }
+  el.innerHTML = chips.join('');
+  el.querySelectorAll('.scn-chip').forEach(b => {
+    b.onclick = () => {
+      ACTIVE_SCN = b.dataset.scn || null;
+      renderScnChips();
+      const s = SCENARIOS.find(x => x.id === ACTIVE_SCN);
+      if (s) {
+        chatInput.placeholder = '针对「' + s.name + '」提问…';
+        chatBox.innerHTML = '';
+        addMsg('bot', '**已选择场景：' + s.name + '**\n\n' + (s.goal || '')
+          + '\n\n**执行链路**：\n' + (s.components || []).map((c, i) => (i + 1) + '. ' + c).join('\n')
+          + '\n\n**交付物**：' + (s.outputs || []).join('、'));
+      } else {
+        chatInput.placeholder = '输入审计问题，或点击左侧 Agent 工具…（Enter 发送，Shift+Enter 换行）';
+      }
+    };
+  });
+}
+
+function renderTrace(scn) {
+  if (!scn || !scn.steps || !scn.steps.length) return '';
+  const rows = scn.steps.map(s => {
+    const needs = (s.needs && s.needs.length)
+      ? '<div class="tr-need">→ 需补充：' + esc(s.needs.join('；')) + '</div>' : '';
+    return '<div class="tr-step"><span class="tr-dot ' + esc(s.status) + '"></span>'
+      + '<div><span class="tr-nm">' + esc(s.id) + '</span> '
+      + '<span class="tr-out">' + esc(s.output) + '</span>' + needs + '</div></div>';
+  }).join('');
+  const pending = scn.pending && scn.pending.length
+    ? '<div class="tr-foot">⚠ 尚缺材料：' + esc(scn.pending.join('；')) + '</div>' : '';
+  return '<div class="trace"><div class="tr-h">场景执行轨迹 · ' + esc(scn.name) + '</div>'
+    + rows + pending + '</div>';
+}
+
+/* ===== 发送 ===== */
+let history = [];
+
+async function send() {
+  const v = chatInput.value.trim();
+  if (!v) return;
+  chatInput.value = '';
+  addMsg('user', v);
+  history.push({ role: 'user', content: v });
+
+  const tool = pickTool(v);
+  const msgs = history.slice(-11);
+  if (!msgs.length || msgs[msgs.length - 1].content !== v) msgs.push({ role: 'user', content: v });
+
+  const div = addMsg('bot', '<p style="color:var(--text-light);">思考中…</p>');
+  const bubble = div.querySelector('.chat-bubble');
+
+  try {
+    const r = await fetch('/api/chat', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        messages: msgs,
+        platform: window.AuditPlatform ? window.AuditPlatform.id : 'general',
+        scenarioId: ACTIVE_SCN || null,
+        tool: tool ? { name: tool.name, description: tool.description || '', reply: tool.reply || '' } : null
+      })
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok || !data.ok) throw new Error(data.error || ('HTTP ' + r.status));
+
+    const reply = data.text;
+    bubble.innerHTML = (data.scenario ? renderTrace(data.scenario) : '')
+      + md(reply) + kbFooter(data.kb)
+      + '<p style="font-size:11px;color:var(--text-light);margin-top:6px;">'
+      + (data.model || '') + '</p>';
+    history.push({ role: 'assistant', content: reply });
+  } catch (e) {
+    LLM_ONLINE = false;
+    $('engineBadge').textContent = '本地规则';
+    $('engineBadge').style.color = 'var(--amber)';
+    bubble.innerHTML = md((tool && tool.reply ? tool.reply : FALLBACK_REPLY)
+      + '\n\n> ⚠️ 大模型调用失败（' + esc(String(e.message || e)) + '），已回退到本地工具模板。');
+  }
+  chatBox.scrollTop = chatBox.scrollHeight;
+}
+
+$('sendBtn').onclick = send;
+chatInput.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
+});
+
+/* ===== 平台切换 ===== */
+if (window.AuditPlatform) {
+  window.AuditPlatform.onChange(async p => {
+    try { await loadRegistry(); } catch (e) { }
+    ACTIVE_SCN = null;
+    try { await loadScenarios(); } catch (e) { }
+    const brand = document.querySelector('.brand');
+    if (brand) {
+      brand.innerHTML = '<svg class="mi"><use href="#i-shield"/></svg>' + esc(p.name)
+        + ' <span style="font-weight:400;opacity:.7;font-size:13px;">' + esc(p.short || '') + '</span>';
+    }
+    document.title = p.name;
+  });
+}
+
+/* ===== 时钟 ===== */
+function tick() {
+  const d = new Date();
+  $('clock').textContent = d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+}
+tick(); setInterval(tick, 30000);
+
+/* ===== 启动 ===== */
+loadRegistry().then(() => {
+  probeLLM();
+  const waitPf = () => {
+    if (window.AuditPlatform && window.AuditPlatform.current) { loadScenarios(); return; }
+    setTimeout(waitPf, 100);
+  };
+  waitPf();
+
+  addMsg('bot', '欢迎使用**审计智能平台**。\n\n'
+    + '- 左侧可切换审计工具，或直接从下方场景中选择\n'
+    + '- 支持知识库检索、Wiki 双链、工作流编排\n'
+    + '- 有疑问直接提问，我会结合知识库作答');
+});
+</script>
+</body>
+</html>
