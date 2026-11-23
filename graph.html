@@ -94,6 +94,19 @@ canvas { display:block; }
 .legend .ln.arrow { position:relative; }
 .legend .cir { width:9px; height:9px; border-radius:50%; flex:none; }
 
+/* ===== 结构分析小卡 ===== */
+.struct-box {
+  margin-top:11px; padding-top:10px; border-top:1px solid #eef1f6;
+  font-size:11.5px; color:var(--text-light); line-height:1.75;
+}
+.struct-box b { color:var(--primary); font-weight:600; }
+.struct-box .kv { display:flex; justify-content:space-between; }
+.struct-box .kv span:last-child { color:#31445e; font-weight:600; font-variant-numeric:tabular-nums; }
+.struct-box .hint { margin-top:6px; font-size:10.5px; color:#a2adbd; line-height:1.5; }
+.struct-box .ck { display:flex; align-items:center; gap:6px; padding:2px 0; cursor:pointer; }
+.struct-box .ck .dot { width:7px; height:7px; border-radius:50%; flex:none; }
+.struct-box .ck:hover { color:var(--primary-2); }
+
 /* ===== 右侧详情 ===== */
 .panel-r {
   position:fixed; top:70px; right:14px; width:272px; background:var(--card);
@@ -268,6 +281,7 @@ canvas { display:block; }
   <button class="tbtn" id="btnFit">⤢ 适应</button>
   <button class="tbtn" id="btnRelayout">↻ 重排</button>
   <button class="tbtn" id="btnExport">⤓ 导出</button>
+  <button class="tbtn" id="btnStruct">◎ 结构</button>
   <button class="tbtn" id="btnTime">▶ 时间轴</button>
 </div>
 
@@ -294,10 +308,12 @@ canvas { display:block; }
 <div class="panel-l">
   <h3><span id="panelTitle">分类</span><span id="catTotal" style="font-weight:400;color:var(--text-light)"></span></h3>
   <div class="color-switch">
-    <button class="cs-btn on" data-mode="cat">按分类</button>
-    <button class="cs-btn" data-mode="tag">按标签</button>
+    <button class="cs-btn on" data-mode="cat">分类</button>
+    <button class="cs-btn" data-mode="tag">标签</button>
+    <button class="cs-btn" data-mode="community">社区</button>
   </div>
   <div id="catList"></div>
+  <div class="struct-box" id="structBox" style="display:none"></div>
   <div class="legend">
     <div class="row"><span class="ln"></span>引用关系</div>
     <div class="row"><span class="ln dash"></span>指向未创建页面</div>
@@ -313,6 +329,7 @@ canvas { display:block; }
   </div>
   <div class="pr-cat" id="dCat"></div>
   <div class="pr-kv"><span class="k">字数</span><span class="v" id="dChars"></span></div>
+  <div class="pr-kv"><span class="k">社区</span><span class="v" id="dComm"></span></div>
   <div class="pr-kv"><span class="k">出链 / 反链</span><span class="v" id="dLinks"></span></div>
   <div class="pr-kv"><span class="k">版本</span><span class="v" id="dVer"></span></div>
   <div class="pr-tags" id="dTags"></div>
@@ -371,6 +388,12 @@ function colorOf(cat) {
 
 /* 节点颜色：看当前模式 */
 function nodeColor(n) {
+  if (colorMode === 'community') {
+    const m = ANALYSIS && ANALYSIS.nodeMetrics[n.id];
+    if (m && ORPHAN_COMMS.has(m.community)) return { c:'#b9c5d4', l:'#f0f3f8' };
+    if (m && COMMUNITY_COLOR.has(m.community)) return COMMUNITY_COLOR.get(m.community);
+    return { c:'#9aa7b8', l:'#f0f3f8' };
+  }
   if (colorMode === 'tag') {
     const first = (n.tags || [])[0];
     if (first) {
@@ -397,8 +420,12 @@ function visibleByTime(n) {
 let NODES = [], EDGES = [], BY_ID = new Map();
 let hiddenCats = new Set();
 let showLabels = true, showArrows = true;
-let colorMode = 'cat';            /* 'cat' | 'tag' */
+let colorMode = 'cat';            /* 'cat' | 'tag' | 'community' */
 let TAG_COLOR = new Map();        /* 标签 -> 颜色 */
+let ANALYSIS = null;              /* 结构分析结果 */
+let COMMUNITY_COLOR = new Map();  /* 社区 -> 颜色 */
+let ORPHAN_COMMS = new Set();     /* 全为孤立点的社区 */
+let structState = { hulls: true, hubs: true, bridges: true };
 let timeState = { active:false, progress:100, playing:false, timer:null };
 let TAGS = [];
 let view = { x:0, y:0, k:1 };
@@ -499,6 +526,34 @@ function loop() {
   animationId = requestAnimationFrame(loop);
 }
 
+/* ================= 几何：凸包 ================= */
+function convexHull(pts) {
+  if (pts.length < 3) return pts;
+  const sorted = [...pts].sort((a, b) => a.x - b.x || a.y - b.y);
+  const cross = (o, a, b) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+  const lower = [];
+  for (const p of sorted) {
+    while (lower.length >= 2 && cross(lower[lower.length-2], lower[lower.length-1], p) <= 0) lower.pop();
+    lower.push(p);
+  }
+  const upper = [];
+  for (let i = sorted.length - 1; i >= 0; i--) {
+    const p = sorted[i];
+    while (upper.length >= 2 && cross(upper[upper.length-2], upper[upper.length-1], p) <= 0) upper.pop();
+    upper.push(p);
+  }
+  upper.pop(); lower.pop();
+  const hull = lower.concat(upper);
+  /* 向外推 pad，让轮廓包住节点标签 */
+  const cx = hull.reduce((s, p) => s + p.x, 0) / hull.length;
+  const cy = hull.reduce((s, p) => s + p.y, 0) / hull.length;
+  return hull.map(p => {
+    const dx = p.x - cx, dy = p.y - cy, d = Math.hypot(dx, dy) || 1;
+    const pad = (p.r || 10) + 16;
+    return { x: p.x + dx / d * pad, y: p.y + dy / d * pad };
+  });
+}
+
 /* ================= 绘制 ================= */
 function radius(n) {
   if (n.missing) return 6;
@@ -548,6 +603,27 @@ function draw() {
 
   const focusId = pathSet ? null : (selected || hover);
   const focusSet = focusId ? neighborsOf(focusId) : null;
+
+  /* ===== 社区轮廓（凸包） ===== */
+  if (ANALYSIS && structState.hulls && colorMode !== 'cat' && !focusSet) {
+    for (const c of ANALYSIS.communities) {
+      const pts = c.members.map(id => BY_ID.get(id)).filter(n => n && visible(n) && !n.missing);
+      if (pts.length < 3) continue;
+      const col = c.allIsolated ? { c:'#b9c5d4' } : (COMMUNITY_COLOR.get(c.id) || { c:'#9aa7b8' });
+      const hull = convexHull(pts.map(n => ({ x: sx(n), y: sy(n), r: radius(n) * view.k })));
+      if (hull.length < 3) continue;
+      ctx.beginPath();
+      hull.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y));
+      ctx.closePath();
+      ctx.fillStyle = col.c + '12';
+      ctx.fill();
+      ctx.strokeStyle = col.c + '3a';
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([6, 5]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+  }
 
   /* ===== 边：贝塞尔曲线 + 箭头 ===== */
   for (const e of EDGES) {
@@ -624,6 +700,34 @@ function draw() {
     const inPath = pathSet && pathSet.has(n.id);
 
     ctx.globalAlpha = dim ? 0.22 : 1;
+
+    /* 结构标记：桥接环（虚线）与枢纽光晕 */
+    const met = ANALYSIS && ANALYSIS.nodeMetrics[n.id];
+    if (met && structState.hubs && met.hub && !n.missing && !isSel && !isHov && !inPath) {
+      const hg = ctx.createRadialGradient(x, y, r*0.8, x, y, r+22);
+      hg.addColorStop(0, col.c + '42');
+      hg.addColorStop(1, col.c + '00');
+      ctx.beginPath();
+      ctx.arc(x, y, r+22, 0, Math.PI*2);
+      ctx.fillStyle = hg;
+      ctx.fill();
+    }
+    if (met && structState.bridges && met.bridge && !n.missing) {
+      ctx.beginPath();
+      ctx.arc(x, y, r + 4.5, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(194,120,3,.85)';
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([3, 3]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    if (met && structState.hubs && met.hub && !n.missing) {
+      ctx.beginPath();
+      ctx.arc(x, y, r + 8, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(26,60,110,.55)';
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+    }
 
     /* 光晕 */
     if (isSel || isHov || inPath) {
@@ -804,6 +908,17 @@ function selectNode(n) {
   catEl.style.color = col.c;
   catEl.style.border = '1px solid ' + col.c + '44';
   $('dChars').textContent = n.missing ? '—' : n.chars + ' 字';
+  /* 社区 / 结构指标 */
+  const met = ANALYSIS && ANALYSIS.nodeMetrics[n.id];
+  const comm = met && ANALYSIS.communities.find(c => c.id === met.community);
+  if (met && comm) {
+    $('dComm').textContent = met.degree === 0 ? '孤立 · 0 度' : (comm.label + ' · ' + met.degree + ' 度');
+    $('dComm').title = '中介中心度 ' + met.betweenness + ' · 邻接跨 '
+      + met.crossCommunities + ' 个社区' + (met.hub ? ' · 枢纽' : '') + (met.bridge ? ' · 桥接' : '');
+  } else {
+    $('dComm').textContent = ANALYSIS ? '孤立' : '—';
+    $('dComm').title = ANALYSIS ? '点击左侧「社区」可查看结构' : '尚未计算结构（切换到社区模式）';
+  }
   $('dLinks').textContent = (n.outlinks||0) + ' / ' + (n.backlinks||0);
   $('dVer').textContent = n.missing ? '—' : 'v' + n.version;
   $('dTags').innerHTML = (n.tags||[]).map(t => '<span class="pr-tag">#' + esc(t) + '</span>').join('');
@@ -1109,17 +1224,141 @@ document.querySelectorAll('.cs-btn').forEach(btn => {
     document.querySelectorAll('.cs-btn').forEach(b => b.classList.remove('on'));
     btn.classList.add('on');
     colorMode = btn.dataset.mode;
+    $('structBox').style.display = colorMode === 'community' ? 'block' : 'none';
+    if (colorMode === 'community' && !ANALYSIS) {
+      $('structBox').innerHTML = '<div style="color:#a2adbd">正在计算社区…</div>';
+      ensureAnalysis().then(() => renderLegendPanel());
+    }
     renderLegendPanel();
     drawMini();
   };
 });
 
+/* 按需加载结构分析 */
+let analysisPromise = null;
+function ensureAnalysis() {
+  if (ANALYSIS) return Promise.resolve(ANALYSIS);
+  if (analysisPromise) return analysisPromise;
+  let pf = 'general';
+  try { pf = localStorage.getItem('audit_platform_id') || 'general'; } catch (e) {}
+  analysisPromise = fetch('/api/wiki/graph?analyze=1&platform=' + encodeURIComponent(pf))
+    .then(r => r.json())
+    .then(d => {
+      ANALYSIS = d.analysis && !d.analysis.error ? d.analysis : null;
+      if (ANALYSIS) {
+        ANALYSIS.communities.forEach((c, i) => {
+          COMMUNITY_COLOR.set(c.id, PALETTE[i % PALETTE.length]);
+          if (c.allIsolated) ORPHAN_COMMS.add(c.id);
+        });
+      }
+      analysisPromise = null;
+      return ANALYSIS;
+    })
+    .catch(e => { analysisPromise = null; console.warn('analysis failed', e.message); return null; });
+  return analysisPromise;
+}
+
+function renderStructBox() {
+  const box = $('structBox');
+  if (!ANALYSIS) { box.innerHTML = '<div style="color:#a2adbd">暂无结构数据</div>'; return; }
+  const s = ANALYSIS.stats;
+  const obs = ANALYSIS.orphans || [];
+  const q = s.modularity;
+  const verdict = q >= 0.3 ? '社区结构清晰'
+    : q >= 0.1 ? '社区划分偏弱，主题有交叠'
+    : '没有明显的社区划分——大家都挤在一团'
+      + (s.components > 1 ? '，另有 ' + (s.components - 1) + ' 个孤立点' : '');
+  box.innerHTML =
+    '<div style="font-size:11px;font-weight:600;color:var(--primary);margin-bottom:5px">结构分析</div>' +
+    '<div class="kv"><span>模块度 Q</span><span>' + q.toFixed(3) + '</span></div>' +
+    '<div style="font-size:10.5px;color:#8b97a8;margin:1px 0 6px">' + verdict + '</div>' +
+    '<div class="kv"><span>社区数</span><span>' + s.communities + '</span></div>' +
+    '<div class="kv"><span>最大社区</span><span>' + s.largest + ' 篇</span></div>' +
+    '<div class="kv"><span>平均度</span><span>' + s.meanDegree + '</span></div>' +
+    '<div class="kv"><span>枢纽 / 桥接</span><span>' + s.hubs + ' / ' + s.bridges + '</span></div>' +
+    '<div class="kv"><span>连通分量</span><span>' + (s.components || 1) + ' 个</span></div>' +
+    (obs.length ? '<div class="kv"><span>孤立页</span><span>' + obs.length + '</span></div>' +
+      '<div style="margin-top:5px;max-height:82px;overflow:auto">' + obs.slice(0, 8).map(o =>
+        '<div class="ck orphan" data-oid="' + esc(o.id) + '" style="display:block">' +
+        '<div style="display:flex;align-items:center;gap:6px">' +
+        '<span class="dot" style="background:#b9c5d4"></span>' +
+        '<span class="nm" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' +
+        esc(o.title) + '</span></div>' +
+        (o.suggest ? '<div class="sug" data-sid="' + esc(o.suggest.id) + '" style="font-size:10px;padding-left:13px;'
+          + (o.suggest.kind === 'tag' ? 'color:#c27803' : 'color:#a2adbd') + '"'
+          + ' title="' + esc(o.suggest.kind === 'tag'
+              ? '共享标签：' + (o.suggest.shared || []).join('、')
+              : '与其他页面无共享标签，只能先挂到最大枢纽') + '">'
+          + (o.suggest.kind === 'tag' ? '建议连向 → ' : '无相关页 · 先挂靠 → ')
+          + esc(o.suggest.title.slice(0, 14)) + '</div>' : '') +
+        '</div>').join('') + '</div>' : '') +
+    '<div style="margin-top:8px;font-size:10.5px;color:#8b97a8;line-height:1.6">' +
+    '<div class="ck" data-tog="hulls">' + (structState.hulls ? '☑' : '☐') + ' 社区轮廓</div>' +
+    '<div class="ck" data-tog="hubs">' + (structState.hubs ? '☑' : '☐') + ' 枢纽光晕</div>' +
+    '<div class="ck" data-tog="bridges">' + (structState.bridges ? '☑' : '☐') + ' 桥接标记</div>' +
+    '</div>' +
+    '<div class="hint">Q > 0.3 表示社区清晰；孤立页没有任何双链，是最需要补链接的部分。</div>';
+
+  box.querySelectorAll('.ck').forEach(el => {
+    el.onclick = () => {
+      const k = el.dataset.tog;
+      if (!k) return;
+      structState[k] = !structState[k];
+      renderStructBox();
+    };
+  });
+  box.querySelectorAll('.ck.orphan').forEach(el => {
+    el.onclick = () => {
+      const n = BY_ID.get(el.dataset.oid);
+      if (n) { selectNode(n); focusOn(n); }
+    };
+  });
+
+  /* 孤立页建议：点击直接建立双链？——先只定位到目标页，提醒用户手动补链 */
+  box.querySelectorAll('.sug').forEach(el => {
+    el.onclick = e => {
+      e.stopPropagation();   /* 否则会被外层孤立页的 click 覆盖 */
+      const n = BY_ID.get(el.dataset.sid);
+      if (n) { selectNode(n); focusOn(n); }
+    };
+  });
+}
+
 function renderLegendPanel() {
   const box = $('catList');
+  if (colorMode === 'community') {
+    $('panelTitle').textContent = '社区';
+    if (!ANALYSIS) {
+      $('catTotal').textContent = '…';
+      box.innerHTML = '<div style="font-size:11.5px;color:#b9c5d4">计算中…</div>';
+      return;
+    }
+    $('catTotal').textContent = ANALYSIS.communities.length + ' 个';
+    box.innerHTML = ANALYSIS.communities.map(c => {
+      const col = c.allIsolated ? { c:'#b9c5d4', l:'#f0f3f8' } : (COMMUNITY_COLOR.get(c.id) || PALETTE[0]);
+      return '<div class="cat-row" data-cid="' + c.id + '" title="' + esc(c.allIsolated
+          ? '该社区全部是无双链的孤立页' : c.topTags.map(t => '#' + t.name + ' ' + t.count).join(' · ')) + '">'
+        + '<span class="dot" style="background:' + col.c + '"></span>'
+        + '<span class="nm">' + esc(c.allIsolated ? '孤立页 · ' + c.label : c.label) + '</span>'
+        + '<span class="ct">' + c.size + '</span></div>';
+    }).join('');
+    box.querySelectorAll('.cat-row').forEach(el => {
+      el.onclick = () => {
+        const c = ANALYSIS.communities.find(x => x.id === el.dataset.cid);
+        if (!c) return;
+        pathSet = new Set(c.members);
+        $('pbText').textContent = '社区「' + c.label + '」共 ' + c.size + ' 篇 · 内聚度 '
+          + Math.round(c.density * 100) + '%';
+        $('pathbar').classList.add('on');
+      };
+    });
+    renderStructBox();
+    return;
+  }
   if (colorMode === 'tag') {
     $('panelTitle').textContent = '标签';
     $('catTotal').textContent = TAG_STATS.length + ' 个';
-    const top = TAG_STATS.slice(0, 22);
+    const top = TAG_STATS.slice(0, 18);
     box.innerHTML = top.map(tg => {
       if (!TAG_COLOR.has(tg.name)) TAG_COLOR.set(tg.name, PALETTE[TAG_COLOR.size % PALETTE.length]);
       const col = TAG_COLOR.get(tg.name);
@@ -1160,6 +1399,25 @@ function renderLegendPanel() {
     });
   }
 }
+
+$('btnStruct').onclick = async () => {
+  const was = colorMode;
+  document.querySelectorAll('.cs-btn').forEach(b => b.classList.toggle('on', b.dataset.mode === 'community'));
+  colorMode = 'community';
+  $('structBox').style.display = 'block';
+  $('btnStruct').classList.add('on');
+  if (!ANALYSIS) {
+    $('panelTitle').textContent = '社区';
+    $('catTotal').textContent = '…';
+    $('catList').innerHTML = '<div style="font-size:11.5px;color:#b9c5d4">正在计算社区…</div>';
+    await ensureAnalysis();
+  }
+  renderLegendPanel();
+  drawMini();
+  if (!ANALYSIS && was !== 'community') {
+    $('catList').innerHTML = '<div style="font-size:11.5px;color:#c41e3a">结构计算失败</div>';
+  }
+};
 
 /* ================= 时间轴回放 ================= */
 $('btnTime').onclick = () => {
@@ -1368,6 +1626,13 @@ function exportJSON() {
       createdAt: n.createdAt, updatedAt: n.updatedAt,
     })),
     edges: EDGES,
+    analysis: ANALYSIS ? {
+      stats: ANALYSIS.stats,
+      communities: ANALYSIS.communities,
+      hubs: ANALYSIS.hubs,
+      bridges: ANALYSIS.bridges,
+      orphans: ANALYSIS.orphans,
+    } : null,
   };
   download(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }),
     '知识图谱-' + stamp() + '.json');

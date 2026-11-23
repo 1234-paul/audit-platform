@@ -23,6 +23,7 @@ function loadArchitecture() {
 const scenarioRunner = require('./scenario-runner');
 const workflows = require('./workflows');
 const graphCompile = require('./graph-compile');
+const graphAnalysis = require('./graph-analysis');
 const compParamsFile = require('path').join(__dirname, 'component-params.json');
 function loadComponentParams() {
   try { return JSON.parse(fs.readFileSync(compParamsFile, 'utf8')).params || {}; }
@@ -871,6 +872,13 @@ http.createServer((req, res) => {
       });
     }
 
+    /* 可选：结构分析（社区/中心度/桥接），?analyze=1 时计算，避免大图常态开销 */
+    let analysis = null;
+    if (u.searchParams.get('analyze') === '1') {
+      try { analysis = graphAnalysis.analyze(nodes, edges); }
+      catch (e) { console.error('graph analysis failed:', e.message); analysis = { error: e.message }; }
+    }
+
     return sendJSON(res, 200, {
       ok: true,
       nodes,
@@ -891,6 +899,7 @@ http.createServer((req, res) => {
         isolated: nodes.filter(n => !n.missing && n.backlinks === 0 && n.outlinks === 0).length,
         tags: new Set(nodes.flatMap(n => n.tags || [])).size,
       },
+      analysis,
     });
   }
 
