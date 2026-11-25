@@ -107,6 +107,18 @@ canvas { display:block; }
 .struct-box .ck .dot { width:7px; height:7px; border-radius:50%; flex:none; }
 .struct-box .ck:hover { color:var(--primary-2); }
 
+/* 孤立页建议：可点击落链 */
+.struct-box .sug {
+  cursor:pointer; border-radius:4px; padding:1px 4px; margin:1px 0 1px 13px;
+  display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  transition:background .15s;
+}
+.struct-box .sug:hover { background:#eef4fb; }
+.struct-box .sug.busy { opacity:.55; cursor:progress; }
+.struct-box .sug.done { color:var(--green); }
+.struct-box .sug.fail { color:var(--accent); }
+.struct-box .sug .go { opacity:.55; font-size:9.5px; margin-left:3px; }
+
 /* ===== 右侧详情 ===== */
 .panel-r {
   position:fixed; top:70px; right:14px; width:272px; background:var(--card);
@@ -1051,6 +1063,44 @@ $('btnPath').onclick = () => {
   alpha = Math.max(alpha, 0.5);
 };
 
+/* ================= 补链：把 [[目标页]] 真正写入孤立页 ================= */
+async function createLink(fromId, toId, sentence) {
+  const from = BY_ID.get(fromId);
+  const to = BY_ID.get(toId);
+  if (!from || !to) throw new Error('节点不存在');
+  const r = await fetch('/api/wiki/link', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      slug: from.id,
+      target: to.id,
+      sentence: sentence || '',
+      bidirectional: true,
+    }),
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
+  return d;
+}
+
+/* 落链后局部刷新：不整页重载，只补一条边并把节点标成已连 */
+function applyLinkToGraph(fromId, toId) {
+  const exists = EDGES.some(e => e.source === fromId && e.target === toId);
+  if (!exists) EDGES.push({ source: fromId, target: toId, kind: 'link' });
+  if (!EDGES.some(e => e.source === toId && e.target === fromId)) {
+    EDGES.push({ source: toId, target: fromId, kind: 'link' });
+  }
+  const a = BY_ID.get(fromId), b = BY_ID.get(toId);
+  if (a) a.outlinks = (a.outlinks || 0) + 1;
+  if (b) { b.backlinks = (b.backlinks || 0) + 1; b.outlinks = (b.outlinks || 0) + 1; }
+  if (a) a.backlinks = (a.backlinks || 0) + 1;
+  $('sE').textContent = EDGES.filter(e => e.kind === 'link').length;
+  $('sI').textContent = NODES.filter(n => !n.missing
+    && !EDGES.some(e => e.source === n.id || e.target === n.id)).length;
+  alpha = Math.max(alpha, 0.45);
+  drawMini();
+}
+
 function findPath(a, b) {
   const prev = new Map([[a, null]]);
   const queue = [a];
@@ -1284,13 +1334,14 @@ function renderStructBox() {
         '<span class="dot" style="background:#b9c5d4"></span>' +
         '<span class="nm" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' +
         esc(o.title) + '</span></div>' +
-        (o.suggest ? '<div class="sug" data-sid="' + esc(o.suggest.id) + '" style="font-size:10px;padding-left:13px;'
-          + (o.suggest.kind === 'tag' ? 'color:#c27803' : 'color:#a2adbd') + '"'
-          + ' title="' + esc(o.suggest.kind === 'tag'
+        (o.suggest ? '<div class="sug" data-from="' + esc(o.id) + '" data-sid="' + esc(o.suggest.id) + '"'
+          + ' style="font-size:10px;' + (o.suggest.kind === 'tag' ? 'color:#c27803' : 'color:#a2adbd') + '"'
+          + ' title="' + esc((o.suggest.kind === 'tag'
               ? '共享标签：' + (o.suggest.shared || []).join('、')
-              : '与其他页面无共享标签，只能先挂到最大枢纽') + '">'
-          + (o.suggest.kind === 'tag' ? '建议连向 → ' : '无相关页 · 先挂靠 → ')
-          + esc(o.suggest.title.slice(0, 14)) + '</div>' : '') +
+              : '与其他页面无共享标签，先挂到最大枢纽')
+              + ' · 点击即写入双链（双向）') + '">'
+          + (o.suggest.kind === 'tag' ? '连向 → ' : '挂靠 → ')
+          + esc(o.suggest.title.slice(0, 14)) + '<span class="go">＋</span></div>' : '') +
         '</div>').join('') + '</div>' : '') +
     '<div style="margin-top:8px;font-size:10.5px;color:#8b97a8;line-height:1.6">' +
     '<div class="ck" data-tog="hulls">' + (structState.hulls ? '☑' : '☐') + ' 社区轮廓</div>' +
@@ -1314,12 +1365,33 @@ function renderStructBox() {
     };
   });
 
-  /* 孤立页建议：点击直接建立双链？——先只定位到目标页，提醒用户手动补链 */
+  /* 孤立页建议：点击一次即落链（双向），成功后就地更新，不重载整页 */
   box.querySelectorAll('.sug').forEach(el => {
-    el.onclick = e => {
+    el.onclick = async e => {
       e.stopPropagation();   /* 否则会被外层孤立页的 click 覆盖 */
-      const n = BY_ID.get(el.dataset.sid);
-      if (n) { selectNode(n); focusOn(n); }
+      if (el.classList.contains('busy') || el.classList.contains('done')) return;
+      const fromId = el.dataset.from;
+      const toId = el.dataset.sid;
+      const label = el.textContent.replace('＋', '').trim();
+      el.classList.add('busy');
+      el.textContent = '写入中…';
+      try {
+        await createLink(fromId, toId, '');
+        applyLinkToGraph(fromId, toId);
+        el.classList.remove('busy');
+        el.classList.add('done');
+        el.textContent = '✓ ' + label.replace(/^(连向|挂靠)\s*→\s*/, '已连 ');
+        /* 该页已有边了，从孤立清单里撤掉 */
+        if (ANALYSIS && Array.isArray(ANALYSIS.orphans)) {
+          ANALYSIS.orphans = ANALYSIS.orphans.filter(o => o.id !== fromId);
+        }
+        /* 让 ✓ 停留一会儿再重绘，否则用户看不到反馈 */
+        setTimeout(() => { try { renderStructBox(); } catch (err) {} }, 1400);
+      } catch (err) {
+        el.classList.remove('busy');
+        el.classList.add('fail');
+        el.textContent = '✗ ' + String(err.message || err).slice(0, 22);
+      }
     };
   });
 }

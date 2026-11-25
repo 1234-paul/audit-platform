@@ -70,6 +70,18 @@ node server.js
 - 存储：`kb/wiki/pages/<slug>.json` + `kb/wiki/revisions/<slug>/`，纯文件，可 git 管理
 - Markdown 渲染器内置（不依赖 CDN），离线可用
 
+### 一键补链（孤立页找链落地）
+
+图谱页在「结构分析」卡里列出没有双链的孤立页，并为每个页面给出建议连向。
+**点一下建议即真正落链**，不再是只跳到目标页。
+
+- 后端 `POST /api/wiki/link`，body `{slug, target, sentence?, bidirectional?}`
+- 优先复用页面已有的关系小节（`关联` / `相关条目` / `参见` / `延伸阅读`），都没有才新建 `## 关联`
+- `bidirectional: true` 时目标页也补一条回链
+- 已存在指向目标的链接返回 `409`，不重复写
+- 写入后自动重建检索索引，对话 RAG 可立即召回；图谱边数、孤立页计数当场更新
+
+
 ## 可视化工作流编排（Coze/Dify 式）
 
 **地址**：`/workflow.html`
@@ -222,6 +234,7 @@ wiki 使用与 Obsidian 完全兼容的 Markdown + `[[双链]]` 语法，可直�
 
 | 接口 | 说明 |
 |---|---|
+| `POST /api/wiki/link` | 补链：body `{slug, target, sentence?, bidirectional?}`，把 `[[目标页]]` 写入正文 |
 | `GET /api/wiki/vault/scan?path=` | 扫描预览（不写盘），返回标题/文件夹/标签/字数/是否已存在 |
 | `POST /api/wiki/vault/import` | 执行导入，body: `{path, mode: update\|skip\|create}` |
 

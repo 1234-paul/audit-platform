@@ -903,6 +903,85 @@ http.createServer((req, res) => {
     });
   }
 
+  /* 补链：把 [[目标页]] 真正写进孤立页正文（孤立页找链建议的一键落地） */
+  if (u.pathname === '/api/wiki/link' && req.method === 'POST') {
+    (async () => {
+      try {
+        const body = JSON.parse(await readBody(req, 1e6));
+        const slug = String(body.slug || '');
+        const targetSlug = String(body.target || '');
+        const page = wiki.readPage(slug);
+        if (!page) return sendJSON(res, 404, { error: '页面不存在：' + slug });
+        const dest = wiki.readPage(targetSlug);
+        if (!dest) return sendJSON(res, 404, { error: '目标页不存在：' + targetSlug });
+        if (dest.slug === page.slug) return sendJSON(res, 400, { error: '不能链接到自己' });
+
+        const already = wiki.extractLinks(page.markdown)
+          .some(t => t === dest.title || wiki.slugify(t) === dest.slug);
+        if (already) return sendJSON(res, 409, { error: '已存在指向「' + dest.title + '」的链接' });
+
+        const bullet = '- ' + (body.sentence ? String(body.sentence).trim() + ' ' : '') + '[[' + dest.title + ']]';
+        let md = String(page.markdown || '');
+        /* 优先复用页面已有的关系小节（关联 / 相关条目 / 参见），都没有才新建 */
+        const m = md.match(/^#{2,3}\s*(关联|相关条目|参见|延伸阅读)\s*$/m);
+        if (m) {
+          const start = m.index + m[0].length;
+          const rest = md.slice(start);
+          const next = rest.search(/^#{2,3}\s/m);
+          const head = rest.slice(0, next === -1 ? rest.length : next).replace(/\s+$/, '');
+          const tail = next === -1 ? '' : rest.slice(next);
+          md = md.slice(0, start) + head + '\n' + bullet + '\n\n' + tail;
+        } else {
+          md = md.replace(/\s+$/, '') + '\n\n## 关联\n\n' + bullet + '\n';
+        }
+
+        const updated = wiki.updatePage(page.slug, {
+          markdown: md,
+          author: body.author || '图谱补链',
+          note: '补链：→ ' + dest.title,
+        });
+        try { kb.indexWikiPage(updated); } catch (e) { console.error('wiki index failed:', e.message); }
+
+        /* 可选回链：目标页也加一条指回来 */
+        let rev = null;
+        if (body.bidirectional) {
+          const back = wiki.readPage(dest.slug);
+          const backHas = wiki.extractLinks(back.markdown)
+            .some(t => t === page.title || wiki.slugify(t) === page.slug);
+          if (!backHas) {
+            const bMark = '- [[' + page.title + ']]';
+            let bmd = String(back.markdown || '');
+            const bm = bmd.match(/^#{2,3}\s*(关联|相关条目|参见|延伸阅读)\s*$/m);
+            if (bm) {
+              const s2 = bm.index + bm[0].length;
+              const r2 = bmd.slice(s2);
+              const n2 = r2.search(/^#{2,3}\s/m);
+              const h2 = r2.slice(0, n2 === -1 ? r2.length : n2).replace(/\s+$/, '');
+              const t2 = n2 === -1 ? '' : r2.slice(n2);
+              bmd = bmd.slice(0, s2) + h2 + '\n' + bMark + '\n\n' + t2;
+            } else {
+              bmd = bmd.replace(/\s+$/, '') + '\n\n## 关联\n\n' + bMark + '\n';
+            }
+            rev = wiki.updatePage(back.slug, {
+              markdown: bmd, author: '图谱补链', note: '回链：→ ' + page.title,
+            });
+            try { kb.indexWikiPage(rev); } catch (e) { /* ignore */ }
+          }
+        }
+
+        return sendJSON(res, 200, {
+          ok: true,
+          page: { slug: updated.slug, title: updated.title, version: updated.version },
+          target: { slug: dest.slug, title: dest.title },
+          backlink: rev ? { slug: rev.slug, version: rev.version } : null,
+        });
+      } catch (e) {
+        return sendJSON(res, 400, { error: String(e.message || e) });
+      }
+    })();
+    return;
+  }
+
   if (u.pathname === '/api/wiki/vault/scan' && req.method === 'GET') {
     const p = u.searchParams.get('path') || '';
     if (!p) return sendJSON(res, 400, { error: '缺少 path 参数' });
