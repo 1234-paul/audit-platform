@@ -58,14 +58,51 @@ div#pfBarWrap { max-width:1320px; margin:0 auto; padding:18px 24px 0; }
 .pf-btn .pf-nm { font-weight:500; }
 .pf-hint { font-size:12px; color:var(--text-light); margin-top:7px; }
 
+/* ===== 状态导航栏 ===== */
+.status-bar {
+  background:linear-gradient(135deg, #f8fafc 0%, #eef2f8 100%);
+  border-bottom:2px solid var(--border);
+  padding:12px 24px;
+  display:flex; align-items:center; gap:0;
+  font-size:13.5px;
+  box-shadow:0 1px 4px rgba(0,0,0,.04);
+}
+.status-bar .nav-item {
+  display:inline-flex; align-items:center; gap:5px;
+  padding:4px 10px; border-radius:6px;
+  color:var(--text-light); text-decoration:none;
+  transition:all .15s ease;
+  white-space:nowrap;
+}
+.status-bar a.nav-item { color:var(--primary-2); cursor:pointer; }
+.status-bar a.nav-item:hover { background:rgba(45,90,160,.08); color:var(--primary); }
+.status-bar .nav-item.current {
+  background:var(--primary); color:#fff; font-weight:600;
+  box-shadow:0 1px 3px rgba(26,60,110,.2);
+}
+.status-bar .nav-sep {
+  color:#c0c8d4; font-size:16px; margin:0 2px; user-select:none;
+}
+.status-bar .nav-icon { font-size:15px; }
+
 /* ===== 布局 ===== */
 .layout {
-  display:grid; grid-template-columns:280px 1fr; gap:16px;
-  max-width:1320px; margin:0 auto; padding:16px 24px 40px; align-items:start;
+  display:grid; grid-template-columns:280px 1fr; grid-template-rows:1fr; gap:16px;
+  max-width:1320px; margin:0 auto; padding:16px 24px 16px;
+  min-height:100vh; align-items:stretch;
 }
 @media(max-width:900px){ .layout{grid-template-columns:1fr} }
 
-.sidebar { display:flex; flex-direction:column; gap:14px; position:sticky; top:72px; }
+.sidebar {
+  display:flex; flex-direction:column; gap:14px;
+  overflow-y:auto;
+  padding-right:4px;
+  height:100%;
+  align-self:stretch;
+  background:#f8fafc;
+  border-radius:8px;
+  padding:14px;
+}
 .panel {
   background:var(--card); border:1px solid var(--border); border-radius:12px;
   box-shadow:var(--shadow); padding:15px;
@@ -163,7 +200,7 @@ div#pfBarWrap { max-width:1320px; margin:0 auto; padding:18px 24px 0; }
   border-top:1px solid var(--border); background:#f8fafd; overflow-x:auto;
 }
 .scn-bar .scn-label { font-size:11.5px; color:var(--text-light); white-space:nowrap; flex:none; }
-.scn-chips { display:flex; gap:6px; flex-wrap:nowrap; }
+.scn-chips { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
 .scn-chip {
   display:inline-flex; align-items:center; gap:4px; background:#fff; border:1px solid var(--border);
   border-radius:20px; padding:4px 11px; font-size:12px; cursor:pointer; white-space:nowrap;
@@ -172,6 +209,8 @@ div#pfBarWrap { max-width:1320px; margin:0 auto; padding:18px 24px 0; }
 .scn-chip:hover { border-color:var(--primary-2); color:var(--primary-2); }
 .scn-chip.on { background:var(--primary-2); border-color:var(--primary-2); color:#fff; font-weight:500; }
 .scn-chip.none { color:var(--text-light); }
+
+
 
 /* ===== 执行轨迹 ===== */
 .trace {
@@ -227,8 +266,208 @@ div#pfBarWrap { max-width:1320px; margin:0 auto; padding:18px 24px 0; }
 }
 .side-links a:hover { background:var(--primary-50); color:var(--primary); }
 .side-links .mi { font-size:13px; opacity:.8; }
+
+/* ===== 编排蓝图抽屉 ===== */
+.bp-overlay {
+  position:fixed; inset:0; background:rgba(16,42,67,.25); z-index:200;
+  opacity:0; pointer-events:none; transition:opacity .25s;
+}
+.bp-overlay.open { opacity:1; pointer-events:auto; }
+
+.bp-drawer {
+  position:fixed; top:0; right:0; width:720px; max-width:92vw; height:100vh;
+  background:#fff; z-index:201; transform:translateX(100%);
+  transition:transform .3s cubic-bezier(.4,0,.2,1);
+  display:flex; flex-direction:column; box-shadow:-4px 0 24px rgba(0,0,0,.12);
+}
+.bp-drawer.open { transform:translateX(0); }
+
+.bp-header {
+  display:flex; align-items:center; justify-content:space-between;
+  padding:16px 20px; border-bottom:1px solid var(--border); background:#fafbfd;
+  flex-shrink:0;
+}
+.bp-header h2 { font-size:16px; color:var(--primary); display:flex; align-items:center; gap:8px; }
+.bp-close {
+  background:none; border:1px solid var(--border); border-radius:8px;
+  padding:4px 12px; cursor:pointer; font-size:13px; color:var(--text-light);
+  transition:all .15s;
+}
+.bp-close:hover { border-color:var(--accent); color:var(--accent); }
+
+.bp-body { flex:1; overflow-y:auto; padding:20px; }
+
+/* 三层架构 */
+.bp-layers { display:flex; gap:0; margin-bottom:20px; }
+.bp-layer { flex:1; min-width:0; }
+.bp-layer-head {
+  padding:10px 12px; border-radius:8px 8px 0 0; color:#fff;
+  font-weight:700; font-size:13px; display:flex; align-items:center; gap:6px;
+}
+.bp-layer-head small { font-weight:400; opacity:.8; font-size:11px; margin-left:auto; }
+.bp-layer-body {
+  background:#f8fafc; border:1px solid var(--border); border-top:0;
+  border-radius:0 0 8px 8px; padding:8px; min-height:80px;
+}
+.bp-layer:not(:last-child) { margin-right:2px; }
+.bp-l-app .bp-layer-head { background:linear-gradient(135deg,#3b82f6,#2563eb); }
+.bp-l-sc .bp-layer-head { background:linear-gradient(135deg,#8b5cf6,#7c3aed); }
+.bp-l-comp .bp-layer-head { background:linear-gradient(135deg,#0ea5e9,#0284c7); }
+
+.bp-li {
+  padding:6px 10px; border-radius:6px; margin-bottom:3px; font-size:12px;
+  cursor:pointer; transition:all .15s; border:1px solid transparent;
+}
+.bp-li:hover { border-color:var(--primary-2); background:#eef4ff; }
+.bp-li.active { border-color:var(--primary-2); background:#e8f0fe; }
+.bp-li .bp-li-name { font-weight:600; }
+.bp-li .bp-li-desc { color:var(--text-light); font-size:11px; margin-top:1px; }
+
+/* 运行时流程 */
+.bp-flow {
+  display:flex; align-items:center; gap:6px; flex-wrap:wrap;
+  padding:14px; background:#f8fafc; border:1px solid var(--border);
+  border-radius:8px; margin-bottom:20px;
+}
+.bp-flow-step {
+  padding:5px 12px; border-radius:16px; font-size:11px; font-weight:600; white-space:nowrap;
+}
+.bp-flow-arrow { color:var(--text-light); font-size:14px; }
+.bf-user { background:#dbeafe; color:#1e40af; }
+.bf-route { background:#fce7f3; color:#9d174d; }
+.bf-sc { background:#ede9fe; color:#5b21b6; }
+.bf-comp { background:#e0f2fe; color:#0369a1; }
+.bf-rag { background:#fef3c7; color:#92400e; }
+.bf-llm { background:#fee2e2; color:#991b1b; }
+.bf-out { background:#d1fae5; color:#065f46; }
+
+/* Agent 卡片 */
+.bp-section-title {
+  font-size:15px; font-weight:700; margin:16px 0 10px;
+  display:flex; align-items:center; gap:8px;
+}
+.bp-badge {
+  font-size:11px; background:#e0e7ff; color:#3730a3;
+  padding:2px 8px; border-radius:10px; font-weight:600;
+}
+
+.bp-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:12px; margin-bottom:20px; }
+.bp-card {
+  background:#fff; border:1px solid var(--border); border-radius:10px;
+  padding:14px; cursor:pointer; transition:all .2s;
+}
+.bp-card:hover { border-color:var(--primary-2); box-shadow:0 3px 10px rgba(45,90,160,.08); transform:translateY(-1px); }
+.bp-card.expanded { grid-column:1/-1; cursor:default; }
+
+.bp-card-head { display:flex; align-items:center; gap:8px; margin-bottom:6px; }
+.bp-card-icon { font-size:24px; line-height:1; }
+.bp-card-name { font-size:14px; font-weight:700; }
+.bp-card-platform {
+  font-size:10px; padding:2px 8px; border-radius:10px; font-weight:600; margin-left:auto;
+}
+.bp-card-desc { font-size:12px; color:var(--text-light); margin-bottom:8px; }
+
+/* 组件流水线 */
+.bp-pipeline { display:flex; align-items:center; gap:0; flex-wrap:wrap; margin:6px 0; }
+.bp-pipe-node {
+  display:inline-flex; align-items:center; gap:3px;
+  padding:3px 8px; border-radius:5px; font-size:10px;
+  font-weight:600; color:#fff; white-space:nowrap; position:relative;
+}
+.bp-pipe-node::after {
+  content:"→"; position:absolute; right:-9px; top:50%;
+  transform:translateY(-50%); color:var(--text-light); font-size:11px; font-weight:400;
+}
+.bp-pipe-node:last-child::after { display:none; }
+.pn-data { background:#0ea5e9; }
+.pn-algo { background:#8b5cf6; }
+.pn-know { background:#f59e0b; }
+.pn-ai { background:#ef4444; }
+.pn-out { background:#10b981; }
+.pn-run { background:#6b7280; }
+
+/* 展开详情 */
+.bp-detail { display:none; margin-top:10px; padding-top:10px; border-top:1px solid var(--border); }
+.bp-card.expanded .bp-detail { display:block; }
+.bp-detail-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+.bp-detail-box { background:#f8fafc; border-radius:8px; padding:10px; }
+.bp-detail-box h4 { font-size:12px; font-weight:700; margin-bottom:5px; display:flex; align-items:center; gap:5px; }
+.bp-detail-box ul { list-style:none; padding:0; }
+.bp-detail-box li { font-size:11px; padding:2px 0; color:var(--text-light); display:flex; align-items:flex-start; gap:5px; }
+.bp-detail-box li::before { content:"•"; color:var(--primary-2); font-weight:bold; flex-shrink:0; }
+
+/* 运行时步骤 */
+.bp-rt-flow { background:#f1f5f9; border-radius:8px; padding:12px; margin-top:10px; }
+.bp-rt-flow h4 { font-size:12px; font-weight:700; margin-bottom:6px; }
+.bp-rt-steps { display:flex; flex-direction:column; gap:5px; }
+.bp-rt-step { display:flex; align-items:flex-start; gap:8px; font-size:11px; }
+.bp-rt-num {
+  width:20px; height:20px; border-radius:50%; background:var(--primary-2);
+  color:#fff; display:flex; align-items:center; justify-content:center;
+  font-size:10px; font-weight:700; flex-shrink:0;
+}
+.bp-rt-label { font-weight:600; }
+.bp-rt-desc { color:var(--text-light); }
+.bp-rt-code { background:#e2e8f0; padding:1px 5px; border-radius:3px; font-family:monospace; font-size:10px; }
+
+/* 组件总览 */
+.bp-comp-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:10px; }
+.bp-comp-card {
+  background:#fff; border:1px solid var(--border); border-radius:8px; padding:12px; transition:all .15s;
+}
+.bp-comp-card:hover { border-color:var(--primary-2); box-shadow:0 2px 6px rgba(45,90,160,.06); }
+.bp-cc-head { display:flex; align-items:center; gap:6px; margin-bottom:4px; }
+.bp-cc-icon { font-size:16px; }
+.bp-cc-name { font-weight:700; font-size:13px; }
+.bp-cc-group { font-size:9px; padding:2px 6px; border-radius:8px; color:#fff; margin-left:auto; font-weight:600; }
+.bp-cc-desc { font-size:11px; color:var(--text-light); margin-bottom:4px; }
+.bp-cc-io { font-size:10px; background:#f1f5f9; padding:4px 6px; border-radius:5px; font-family:monospace; color:var(--text-light); }
+.bp-cc-impl { font-size:10px; color:var(--text-light); margin-top:3px; }
+
+/* 筛选 */
+.bp-filter { display:flex; gap:6px; align-items:center; margin-bottom:12px; flex-wrap:wrap; }
+.bp-filter input {
+  padding:5px 10px; border:1px solid var(--border); border-radius:8px;
+  font-size:12px; flex:1; min-width:160px; outline:none;
+}
+.bp-filter input:focus { border-color:var(--primary-2); box-shadow:0 0 0 2px rgba(45,90,160,.12); }
+.bp-cf-btn {
+  padding:3px 9px; border-radius:12px; font-size:10px; font-weight:600;
+  cursor:pointer; border:1px solid var(--border); background:#fff; transition:all .15s;
+}
+.bp-cf-btn:hover, .bp-cf-btn.active { color:#fff; border-color:transparent; }
+.bp-cf-btn[data-g="data"].active { background:#0ea5e9; }
+.bp-cf-btn[data-g="algo"].active { background:#8b5cf6; }
+.bp-cf-btn[data-g="know"].active { background:#f59e0b; }
+.bp-cf-btn[data-g="ai"].active { background:#ef4444; }
+.bp-cf-btn[data-g="out"].active { background:#10b981; }
+.bp-cf-btn[data-g="run"].active { background:#6b7280; }
+
+.bp-tag { font-size:9px; padding:1px 6px; border-radius:6px; background:#f1f5f9; color:var(--text-light); }
+.bp-tag.cross { background:#fef3c7; color:#92400e; }
+
+/* 平台标签页 */
+.bp-tabs { display:flex; gap:5px; margin-bottom:12px; flex-wrap:wrap; }
+.bp-tab {
+  padding:5px 14px; border-radius:18px; font-size:12px; font-weight:600;
+  cursor:pointer; border:1px solid var(--border); background:#fff; transition:all .15s;
+}
+.bp-tab:hover { border-color:var(--primary-2); color:var(--primary-2); }
+.bp-tab.active { background:var(--primary-2); color:#fff; border-color:var(--primary-2); }
+
+/* 触发按钮 */
+.bp-trigger {
+  display:flex; align-items:center; gap:7px; width:100%; text-align:left;
+  padding:8px 11px; background:linear-gradient(135deg,#eef4ff,#f5f0ff);
+  border:1px solid #d4dfff; border-radius:8px; font-size:13px;
+  color:var(--primary-2); cursor:pointer; font-family:inherit; transition:all .15s;
+  font-weight:500; margin-top:10px;
+}
+.bp-trigger:hover { border-color:var(--primary-2); background:linear-gradient(135deg,#e0ecff,#ece4ff); transform:translateY(-1px); box-shadow:0 2px 8px rgba(45,90,160,.1); }
+.bp-trigger .mi { font-size:16px; }
 </style>
 <link rel="stylesheet" href="/assets/design.css">
+<meta name="version" content="20261210-phase-group">
 </head>
 <body>
 
@@ -266,6 +505,14 @@ div#pfBarWrap { max-width:1320px; margin:0 auto; padding:18px 24px 0; }
   <div class="pf-hint" id="pfTagline"></div>
 </div>
 
+<div class="status-bar" id="statusBar">
+  <a class="nav-item" href="/"><span class="nav-icon">🛡</span> 审计智能平台</a>
+  <span class="nav-sep" id="bcSep1" style="display:none">›</span>
+  <span id="bcPlatform" class="nav-item" style="display:none"></span>
+  <span class="nav-sep" id="bcSep2" style="display:none">›</span>
+  <span id="bcCurrent" class="nav-item current" style="display:none"></span>
+</div>
+
 <div class="layout">
   <aside class="sidebar">
     <div class="panel">
@@ -276,6 +523,9 @@ div#pfBarWrap { max-width:1320px; margin:0 auto; padding:18px 24px 0; }
       <div class="side-links">
         <a href="/tools.html"><svg class="mi"><use href="#i-tools"/></svg>管理工具库</a>
       </div>
+      <button class="bp-trigger" id="bpOpen" title="查看 Agent 编排蓝图">
+        <svg class="mi"><use href="#i-layers"/></svg>🔧 Agent 编排蓝图
+      </button>
     </div>
 
     <div class="panel">
@@ -308,6 +558,18 @@ div#pfBarWrap { max-width:1320px; margin:0 auto; padding:18px 24px 0; }
       </div>
     </div>
   </main>
+</div>
+
+<!-- ===== 编排蓝图抽屉 ===== -->
+<div class="bp-overlay" id="bpOverlay"></div>
+<div class="bp-drawer" id="bpDrawer">
+  <div class="bp-header">
+    <h2>🔧 Agent 编排蓝图</h2>
+    <button class="bp-close" id="bpClose">✕ 关闭</button>
+  </div>
+  <div class="bp-body" id="bpBody">
+    <div style="text-align:center;padding:40px;color:var(--text-light);">加载中…</div>
+  </div>
 </div>
 
 <script src="/platform.js"></script>
@@ -384,7 +646,7 @@ function renderTools() {
       + ' href="/agent.html?id=' + encodeURIComponent(t.id)
       + '&platform=' + encodeURIComponent(t.platform || (window.AuditPlatform ? window.AuditPlatform.id : 'general'))
       + '" title="' + esc(t.description || t.name) + '">'
-      + '<svg class="mi"><use href="#i-tools"/></svg>'
+      + '<span class="icon">' + (t.icon || '🔧') + '</span>'
       + esc(t.name) + (own ? '<span class="own-dot">●</span>' : '') + '</a>';
   }).join('');
 }
@@ -445,7 +707,7 @@ function kbFooter(kbHits) {
   return '<div class="kb-src"><b>📖 知识库引用</b><ul>' + items.join('') + '</ul></div>';
 }
 
-/* ===== 场景编排 ===== */
+/* ===== 场景编排（按审计大流程分组）===== */
 let SCENARIOS = [];
 let ACTIVE_SCN = null;
 
@@ -567,6 +829,15 @@ if (window.AuditPlatform) {
         + ' <span style="font-weight:400;opacity:.7;font-size:13px;">' + esc(p.short || '') + '</span>';
     }
     document.title = p.name;
+    // 更新面包屑
+    const bcPlat = document.getElementById('bcPlatform');
+    const bcCur = document.getElementById('bcCurrent');
+    const sep1 = document.getElementById('bcSep1');
+    const sep2 = document.getElementById('bcSep2');
+    if (bcPlat) { bcPlat.textContent = p.icon + ' ' + p.name; bcPlat.style.display = ''; }
+    if (bcCur) { bcCur.innerHTML = '<span class="nav-icon">🧠</span> 通用审计助手'; bcCur.style.display = ''; }
+    if (sep1) sep1.style.display = '';
+    if (sep2) sep2.style.display = '';
   });
 }
 
@@ -591,6 +862,281 @@ loadRegistry().then(() => {
     + '- 支持知识库检索、Wiki 双链、工作流编排\n'
     + '- 有疑问直接提问，我会结合知识库作答');
 });
+
+/* ===== 编排蓝图 ===== */
+(function() {
+  const overlay = $('bpOverlay');
+  const drawer = $('bpDrawer');
+  const body = $('bpBody');
+  const GROUP_CSS = {'\u6570\u636e':'data','\u7b97\u6cd5':'algo','\u77e5\u8bc6':'know','\u667a\u80fd':'ai','\u8f93\u51fa':'out','\u8fd0\u884c\u65f6':'run'};
+  let ARCH = null, AGENTS = [], COMP_MAP = {}, PLATFORMS = [], PLATFORM_META = {};
+  let curPlatform = 'all', searchQ = '', filterGroups = new Set();
+
+  function bpEsc(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+  function openDrawer() {
+    overlay.classList.add('open');
+    drawer.classList.add('open');
+    if (!ARCH) loadBp();
+  }
+  function closeDrawer() {
+    overlay.classList.remove('open');
+    drawer.classList.remove('open');
+  }
+
+  $('bpOpen').onclick = openDrawer;
+  $('bpClose').onclick = closeDrawer;
+  overlay.onclick = closeDrawer;
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeDrawer(); });
+
+  async function loadBp() {
+    body.innerHTML = '<div style="text-align:center;padding:40px;color:var(--text-light);">\u52a0\u8f7d\u4e2d\u2026</div>';
+    try {
+      const [archRes, toolsRes] = await Promise.all([
+        fetch('/api/architecture').then(r => r.json()),
+        fetch('/api/tools').then(r => r.json())
+      ]);
+      ARCH = { components: archRes.components || [], scenarios: archRes.scenarios || [], layers: archRes.layers || [] };
+      PLATFORMS = [{id:'all',name:'\u5168\u90e8',icon:'\ud83c\udf10'}];
+      (archRes.apps || []).forEach(a => PLATFORMS.push({id:a.id, name:a.name, icon:a.icon||'\ud83d\udce6'}));
+      PLATFORMS.forEach(p => PLATFORM_META[p.id] = p);
+
+      const toolMap = {};
+      (toolsRes.tools || []).forEach(t => toolMap[t.id] = t);
+      for (const p of PLATFORMS) {
+        if (p.id === 'all') continue;
+        try {
+          const r = await fetch('/api/tools?platform=' + p.id).then(r => r.json());
+          (r.tools || []).forEach(t => toolMap[t.id] = t);
+        } catch(e) {}
+      }
+
+      AGENTS = [];
+      ARCH.scenarios.forEach(sc => {
+        const t = toolMap[sc.id] || null;
+        AGENTS.push({
+          id: sc.id, name: sc.name, icon: sc.icon, app: sc.app,
+          goal: sc.goal, components: sc.components || [],
+          knowledge: sc.knowledge || [], outputs: sc.outputs || [],
+          description: (t && t.description) || sc.goal,
+          detail: (t && t.detail) || '', reply: (t && t.reply) || ''
+        });
+      });
+      ARCH.components.forEach(c => COMP_MAP[c.id] = c);
+      renderBp();
+    } catch(e) {
+      body.innerHTML = '<div style="padding:40px;text-align:center;color:var(--text-light)">\u6570\u636e\u52a0\u8f7d\u5931\u8d25: ' + bpEsc(e.message) + '</div>';
+    }
+  }
+
+  function renderBp() {
+    let html = '';
+
+    /* 三层架构 */
+    html += '<div class="bp-layers">';
+    html += '<div class="bp-layer bp-l-app"><div class="bp-layer-head">\ud83c\udfdb \u667a\u80fd\u5e94\u7528\u5c42 <small>Application</small></div><div class="bp-layer-body">';
+    PLATFORMS.filter(p=>p.id!=='all').forEach(p => {
+      const cnt = AGENTS.filter(a=>a.app===p.id).length;
+      html += '<div class="bp-li" onclick="window._bpSelectPlatform(\'' + p.id + '\')"><span class="bp-li-name">' + p.icon + ' ' + bpEsc(p.name) + '</span><div class="bp-li-desc">' + cnt + ' \u4e2a\u573a\u666f Agent</div></div>';
+    });
+    html += '</div></div>';
+
+    html += '<div class="bp-layer bp-l-sc"><div class="bp-layer-head">\ud83c\udfaf \u667a\u80fd\u573a\u666f\u5c42 <small>Scenario</small></div><div class="bp-layer-body" id="bpLayerSc"></div></div>';
+
+    html += '<div class="bp-layer bp-l-comp"><div class="bp-layer-head">\ud83e\udde9 \u667a\u80fd\u7ec4\u4ef6\u5c42 <small>Component</small></div><div class="bp-layer-body">';
+    ARCH.components.slice(0,8).forEach(c => {
+      html += '<div class="bp-li"><span class="bp-li-name">' + c.icon + ' ' + bpEsc(c.name) + '</span><div class="bp-li-desc">' + c.group + '</div></div>';
+    });
+    if (ARCH.components.length > 8) html += '<div class="bp-li"><span class="bp-li-name" style="color:var(--text-light)">\u2026 \u8fd8\u6709 ' + (ARCH.components.length-8) + ' \u4e2a</span></div>';
+    html += '</div></div></div>';
+
+    /* 运行时流程 */
+    html += '<div class="bp-flow">';
+    const steps = [['\ud83d\udc64 \u7528\u6237\u8f93\u5165','bf-user'],['\ud83d\udd00 \u5e73\u53f0\u8def\u7531','bf-route'],['\ud83c\udfaf \u573a\u666f\u7f16\u6392','bf-sc'],['\ud83e\udde9 \u7ec4\u4ef6\u6267\u884c','bf-comp'],['\ud83d\udd0d \u77e5\u8bc6\u5e93 RAG','bf-rag'],['\ud83e\udde0 LLM \u63a8\u7406','bf-llm'],['\ud83d\udcdd \u7ed3\u679c\u4ea4\u4ed8','bf-out']];
+    steps.forEach((s,i) => {
+      if (i>0) html += '<span class="bp-flow-arrow">\u2192</span>';
+      html += '<div class="bp-flow-step ' + s[1] + '">' + s[0] + '</div>';
+    });
+    html += '</div>';
+
+    /* Agent 列表 */
+    html += '<div class="bp-section-title">\ud83c\udfaf \u573a\u666f Agent \u5217\u8868 <span class="bp-badge" id="bpAgentCnt">0</span></div>';
+
+    /* 平台标签 */
+    html += '<div class="bp-tabs" id="bpTabs">';
+    PLATFORMS.forEach(p => {
+      html += '<div class="bp-tab' + (curPlatform===p.id?' active':'') + '" data-pf="' + p.id + '">' + p.icon + ' ' + bpEsc(p.name) + '</div>';
+    });
+    html += '</div>';
+
+    /* 筛选 */
+    html += '<div class="bp-filter"><input type="text" id="bpSearch" placeholder="\u641c\u7d22 Agent \u540d\u79f0 / \u5173\u952e\u8bcd\u2026">';
+    html += '<div class="bp-cf-btns">';
+    ['\u6570\u636e','\u7b97\u6cd5','\u77e5\u8bc6','\u667a\u80fd','\u8f93\u51fa','\u8fd0\u884c\u65f6'].forEach(g => {
+      html += '<div class="bp-cf-btn' + (filterGroups.has(g)?' active':'') + '" data-g="' + GROUP_CSS[g] + '">' + g + '</div>';
+    });
+    html += '</div></div>';
+
+    /* Agent 卡片网格 */
+    html += '<div class="bp-grid" id="bpGrid"></div>';
+
+    /* 组件总览 */
+    html += '<div class="bp-section-title">\ud83e\udde9 \u5168\u90e8\u7ec4\u4ef6 <span class="bp-badge">' + ARCH.components.length + '</span></div>';
+    html += '<div class="bp-comp-grid">';
+    ARCH.components.forEach(c => {
+      const gc = GROUP_CSS[c.group] || 'run';
+      const usedBy = AGENTS.filter(a => a.components.includes(c.id));
+      html += '<div class="bp-comp-card"><div class="bp-cc-head"><span class="bp-cc-icon">' + c.icon + '</span><span class="bp-cc-name">' + bpEsc(c.name) + '</span><span class="bp-cc-group" style="background:var(--c-' + gc + ')">' + c.group + '</span></div>';
+      html += '<div class="bp-cc-desc">' + bpEsc(c.desc) + '</div>';
+      html += '<div class="bp-cc-io">' + bpEsc(c.io) + '</div>';
+      html += '<div class="bp-cc-impl">\ud83d\udcc1 ' + bpEsc(c.impl) + ' \u00b7 \u88ab ' + usedBy.length + ' \u4e2a\u573a\u666f\u4f7f\u7528</div>';
+      if (c.crossCutting) html += '<div style="margin-top:4px"><span class="bp-tag cross">\u8de8\u5207\u9762 \u00b7 \u5168\u5c40\u5171\u4eab</span></div>';
+      html += '</div>';
+    });
+    html += '</div>';
+
+    body.innerHTML = html;
+    bindBpEvents();
+    renderBpGrid();
+    renderBpScLayer();
+  }
+
+  function bindBpEvents() {
+    body.querySelectorAll('.bp-tab').forEach(t => {
+      t.onclick = () => { curPlatform = t.dataset.pf; renderBp(); };
+    });
+    const searchEl = body.querySelector('#bpSearch');
+    if (searchEl) searchEl.oninput = e => { searchQ = e.target.value.trim(); renderBpGrid(); };
+    body.querySelectorAll('.bp-cf-btn').forEach(b => {
+      b.onclick = () => {
+        const g = b.textContent;
+        if (filterGroups.has(g)) filterGroups.delete(g); else filterGroups.add(g);
+        b.classList.toggle('active');
+        renderBpGrid();
+      };
+    });
+  }
+
+  function renderBpScLayer() {
+    const el = body.querySelector('#bpLayerSc');
+    if (!el) return;
+    const filtered = curPlatform === 'all' ? AGENTS : AGENTS.filter(a => a.app === curPlatform);
+    el.innerHTML = '';
+    filtered.slice(0,10).forEach(sc => {
+      el.innerHTML += '<div class="bp-li" onclick="window._bpScrollAgent(\'' + sc.id + '\')"><span class="bp-li-name">' + sc.icon + ' ' + bpEsc(sc.name) + '</span><div class="bp-li-desc">' + sc.components.length + ' \u7ec4\u4ef6</div></div>';
+    });
+    if (filtered.length > 10) el.innerHTML += '<div class="bp-li"><span class="bp-li-name" style="color:var(--text-light)">\u2026 \u8fd8\u6709 ' + (filtered.length-10) + ' \u4e2a</span></div>';
+  }
+
+  function renderBpGrid() {
+    const grid = body.querySelector('#bpGrid');
+    const cntEl = body.querySelector('#bpAgentCnt');
+    if (!grid) return;
+
+    let filtered = curPlatform === 'all' ? [...AGENTS] : AGENTS.filter(a => a.app === curPlatform);
+    if (searchQ) {
+      const q = searchQ.toLowerCase();
+      filtered = filtered.filter(a => a.name.toLowerCase().includes(q) || a.description.toLowerCase().includes(q) || (a.knowledge||[]).some(k => k.toLowerCase().includes(q)));
+    }
+    if (filterGroups.size > 0) {
+      const ids = new Set();
+      ARCH.components.forEach(c => { if (filterGroups.has(c.group)) ids.add(c.id); });
+      filtered = filtered.filter(a => a.components.some(cid => ids.has(cid)));
+    }
+    if (cntEl) cntEl.textContent = filtered.length;
+
+    grid.innerHTML = '';
+    filtered.forEach(a => {
+      const pMeta = PLATFORM_META[a.app] || {icon:'\u2753',name:a.app};
+      const pfColors = {finance:['#fef3c7','#92400e'],enterprise:['#dbeafe','#1e40af'],social:['#d1fae5','#065f46'],general:['#f1f5f9','#475569']};
+      const pc = pfColors[pMeta.id] || pfColors.general;
+
+      let pipeHtml = '';
+      a.components.forEach(cid => {
+        const c = COMP_MAP[cid];
+        if (!c) return;
+        const css = GROUP_CSS[c.group] || 'run';
+        pipeHtml += '<span class="bp-pipe-node pn-' + css + '">' + c.icon + ' ' + bpEsc(c.name.replace('\u7ec4\u4ef6','')) + '</span>';
+      });
+
+      const card = document.createElement('div');
+      card.className = 'bp-card';
+      card.id = 'bp-agent-' + a.id;
+      card.innerHTML =
+        '<div class="bp-card-head">' +
+          '<span class="bp-card-icon">' + a.icon + '</span>' +
+          '<span class="bp-card-name">' + bpEsc(a.name) + '</span>' +
+          '<span class="bp-card-platform" style="background:' + pc[0] + ';color:' + pc[1] + '">' + pMeta.icon + ' ' + pMeta.name + '</span>' +
+        '</div>' +
+        '<div class="bp-card-desc">' + bpEsc(a.description) + '</div>' +
+        '<div class="bp-pipeline">' + pipeHtml + '</div>' +
+        '<div class="bp-detail" id="bp-detail-' + a.id + '"></div>';
+
+      card.onclick = () => {
+        const wasExpanded = card.classList.contains('expanded');
+        grid.querySelectorAll('.bp-card.expanded').forEach(c => c.classList.remove('expanded'));
+        if (!wasExpanded) {
+          card.classList.add('expanded');
+          renderBpDetail(card, a.id);
+        }
+      };
+      grid.appendChild(card);
+    });
+  }
+
+  function renderBpDetail(card, id) {
+    const a = AGENTS.find(x => x.id === id);
+    if (!a) return;
+    const el = card.querySelector('.bp-detail');
+
+    let compDetails = '';
+    a.components.forEach((cid, i) => {
+      const c = COMP_MAP[cid];
+      if (!c) return;
+      compDetails +=
+        '<div class="bp-rt-step">' +
+          '<span class="bp-rt-num">' + (i+1) + '</span>' +
+          '<div><span class="bp-rt-label">' + c.icon + ' ' + bpEsc(c.name) + '</span> <span style="font-size:10px;color:var(--text-light)">[' + c.group + ']</span><br>' +
+          '<span class="bp-rt-desc">' + bpEsc(c.desc) + '</span><br>' +
+          '<span class="bp-rt-code">' + bpEsc(c.io) + '</span></div>' +
+        '</div>';
+    });
+
+    let knowHtml = (a.knowledge||[]).map(k => '<li>' + bpEsc(k) + '</li>').join('') || '<li>\u901a\u7528</li>';
+    let outHtml = (a.outputs||[]).map(o => '<li>' + bpEsc(o) + '</li>').join('') || '<li>\u5206\u6790\u62a5\u544a</li>';
+
+    el.innerHTML =
+      '<div class="bp-detail-grid">' +
+        '<div class="bp-detail-box"><h4>\ud83d\udcda \u77e5\u8bc6\u8303\u56f4</h4><ul>' + knowHtml + '</ul></div>' +
+        '<div class="bp-detail-box"><h4>\ud83d\udce6 \u4ea4\u4ed8\u6210\u679c</h4><ul>' + outHtml + '</ul></div>' +
+      '</div>' +
+      '<div class="bp-rt-flow"><h4>\u26a1 \u7ec4\u4ef6\u6267\u884c\u94fe\u8def\uff08' + a.components.length + ' \u6b65\uff09</h4><div class="bp-rt-steps">' + compDetails + '</div></div>' +
+      '<div class="bp-rt-flow" style="margin-top:8px"><h4>\ud83d\udd04 \u8fd0\u884c\u65f6\u8bf7\u6c42\u6d41</h4>' +
+        '<div class="bp-rt-steps">' +
+          '<div class="bp-rt-step"><span class="bp-rt-num">1</span><div><span class="bp-rt-label">\u5e73\u53f0\u8def\u7531</span><br><span class="bp-rt-desc">\u6839\u636e payload.platform \u52a0\u8f7d\u5e73\u53f0\u4e0a\u4e0b\u6587\uff08System Prompt + \u77e5\u8bc6\u8fb9\u754c\uff09</span></div></div>' +
+          '<div class="bp-rt-step"><span class="bp-rt-num">2</span><div><span class="bp-rt-label">\u573a\u666f\u7f16\u6392</span><br><span class="bp-rt-desc">scenarioRunner.runScenario() \u6309\u5e8f\u6267\u884c\u5404\u7ec4\u4ef6</span></div></div>' +
+          '<div class="bp-rt-step"><span class="bp-rt-num">3</span><div><span class="bp-rt-label">\u9644\u4ef6\u89e3\u6790</span><br><span class="bp-rt-desc">loadUpload() \u8bfb\u53d6\u7528\u6237\u4e0a\u4f20\u6587\u4ef6\uff0c\u63d0\u53d6\u6587\u672c\u6ce8\u5165 system prompt</span></div></div>' +
+          '<div class="bp-rt-step"><span class="bp-rt-num">4</span><div><span class="bp-rt-label">\u77e5\u8bc6\u5e93 RAG</span><br><span class="bp-rt-desc">kb.buildContext() \u4e2d\u6587 2/3-gram + TF-IDF \u68c0\u7d22\uff0c\u6309\u5e73\u53f0\u8fc7\u6ee4</span></div></div>' +
+          '<div class="bp-rt-step"><span class="bp-rt-num">5</span><div><span class="bp-rt-label">Prompt \u7ec4\u88c5</span><br><span class="bp-rt-desc">SYSTEM_PROMPT + \u5e73\u53f0 addon + \u573a\u666f\u4e0a\u4e0b\u6587 + \u9644\u4ef6 + RAG \u2192 \u5b8c\u6574 system prompt</span></div></div>' +
+          '<div class="bp-rt-step"><span class="bp-rt-num">6</span><div><span class="bp-rt-label">LLM \u63a8\u7406</span><br><span class="bp-rt-desc">POST /v1/messages\uff08Anthropic \u517c\u5bb9\u7f51\u5173\uff09\uff0cmax_tokens=8192</span></div></div>' +
+          '<div class="bp-rt-step"><span class="bp-rt-num">7</span><div><span class="bp-rt-label">\u7ed3\u679c\u4ea4\u4ed8</span><br><span class="bp-rt-desc">\u8fd4\u56de {text, kb[], scenario{steps[]}}\uff0c\u524d\u7aef Markdown \u6e32\u67d3</span></div></div>' +
+        '</div>' +
+      '</div>';
+  }
+
+  /* 全局回调 */
+  window._bpSelectPlatform = function(id) {
+    curPlatform = id;
+    renderBp();
+  };
+  window._bpScrollAgent = function(id) {
+    const card = body.querySelector('#bp-agent-' + id);
+    if (card) {
+      card.scrollIntoView({behavior:'smooth',block:'center'});
+      card.click();
+    }
+  };
+})();
 </script>
 <script src="/assets/nav.js"></script>
 </body>

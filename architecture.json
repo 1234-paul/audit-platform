@@ -175,7 +175,9 @@
         "执行率分析表",
         "滞留资金疑点清单",
         "审计报告章节"
-      ]
+      ],
+      "phase": "audit-analysis",
+      "tag": "财政审计"
     },
     {
       "id": "sc.bid",
@@ -201,7 +203,9 @@
         "拆单疑点清单",
         "供应商关联图",
         "法规适用意见"
-      ]
+      ],
+      "phase": "audit-analysis",
+      "tag": "投资审计"
     },
     {
       "id": "sc.econ",
@@ -224,7 +228,9 @@
         "评价指标体系",
         "责任界定意见",
         "评价报告"
-      ]
+      ],
+      "phase": "audit-analysis",
+      "tag": "经责审计"
     },
     {
       "id": "sc.it",
@@ -246,7 +252,9 @@
       "outputs": [
         "系统评价表",
         "控制缺陷清单"
-      ]
+      ],
+      "phase": "audit-analysis",
+      "tag": "信息系统"
     },
     {
       "id": "fin_npl",
@@ -272,7 +280,9 @@
         "偏离清单",
         "分类迁徙表",
         "监管报送核对意见"
-      ]
+      ],
+      "phase": "audit-analysis",
+      "tag": "金融审计"
     },
     {
       "id": "fin_interbank",
@@ -295,7 +305,9 @@
         "嵌套层级图",
         "交易对手双向往来表",
         "期限错配测算"
-      ]
+      ],
+      "phase": "audit-analysis",
+      "tag": "金融审计"
     },
     {
       "id": "fin_aml",
@@ -319,7 +331,9 @@
         "合规缺陷清单",
         "可疑交易样本",
         "整改建议"
-      ]
+      ],
+      "phase": "audit-analysis",
+      "tag": "金融审计"
     },
     {
       "id": "fin_capital",
@@ -343,7 +357,9 @@
         "重算指标表",
         "权重适用偏差",
         "资本缺口测算"
-      ]
+      ],
+      "phase": "audit-analysis",
+      "tag": "金融审计"
     },
     {
       "id": "ent_soe",
@@ -367,7 +383,9 @@
         "流失路径清单",
         "关联方穿透图",
         "损失金额认定"
-      ]
+      ],
+      "phase": "audit-analysis",
+      "tag": "企业审计"
     },
     {
       "id": "ent_rpt",
@@ -392,7 +410,9 @@
         "财务异常指标表",
         "关联交易明细",
         "调整分录建议"
-      ]
+      ],
+      "phase": "audit-analysis",
+      "tag": "企业审计"
     },
     {
       "id": "ent_guarantee",
@@ -416,7 +436,9 @@
         "担保台账核对表",
         "资金回流路径",
         "责任认定意见"
-      ]
+      ],
+      "phase": "audit-analysis",
+      "tag": "企业审计"
     },
     {
       "id": "ent_decision",
@@ -439,7 +461,9 @@
         "决策事项清单",
         "程序缺陷列表",
         "责任界定建议"
-      ]
+      ],
+      "phase": "audit-analysis",
+      "tag": "企业审计"
     },
     {
       "id": "soc_death",
@@ -464,7 +488,9 @@
         "冒领人员清单",
         "重复领取金额表",
         "追回建议"
-      ]
+      ],
+      "phase": "audit-analysis",
+      "tag": "社保审计"
     },
     {
       "id": "soc_medical",
@@ -489,7 +515,9 @@
         "异常住院清单",
         "机构骗保画像",
         "基金损失测算"
-      ]
+      ],
+      "phase": "audit-analysis",
+      "tag": "社保审计"
     },
     {
       "id": "soc_base",
@@ -513,7 +541,9 @@
         "基数偏差清单",
         "挂靠参保识别",
         "补缴测算"
-      ]
+      ],
+      "phase": "audit-analysis",
+      "tag": "社保审计"
     },
     {
       "id": "soc_fund",
@@ -537,7 +567,313 @@
         "可支付月数测算",
         "资金流向表",
         "缺口分析"
+      ],
+      "phase": "audit-analysis",
+      "tag": "社保审计"
+    },
+    {
+      "id": "prep.regulation",
+      "name": "法规政策速查",
+      "icon": "📚",
+      "app": "general",
+      "phase": "audit-prep",
+      "tag": "法规查询",
+      "goal": "快速检索审计相关法规、政策口径、历史处罚案例，为审计方案提供法规依据",
+      "components": [
+        "c.kb",
+        "c.llm",
+        "c.doc"
+      ],
+      "knowledge": [
+        "法律法规",
+        "审计方法"
+      ],
+      "outputs": [
+        "法规适用意见",
+        "政策口径汇总",
+        "历史处罚参考"
       ]
+    },
+    {
+      "id": "prep.risk",
+      "name": "审前风险评估",
+      "icon": "🎯",
+      "app": "general",
+      "phase": "audit-prep",
+      "tag": "风险画像",
+      "goal": "基于被审计单位基本信息，生成风险画像，辅助确定审计重点和抽样策略",
+      "components": [
+        "c.collect",
+        "c.stat",
+        "c.kb",
+        "c.llm",
+        "c.doc"
+      ],
+      "knowledge": [
+        "审计方法",
+        "法律法规"
+      ],
+      "outputs": [
+        "风险画像报告",
+        "重点审计领域建议",
+        "抽样策略方案"
+      ]
+    },
+    {
+      "id": "prep.plan",
+      "name": "审计方案编制",
+      "icon": "📋",
+      "app": "general",
+      "phase": "audit-prep",
+      "tag": "方案编制",
+      "goal": "根据审计项目类型和被审计单位特征，辅助编制审计实施方案",
+      "components": [
+        "c.kb",
+        "c.rule",
+        "c.llm",
+        "c.doc"
+      ],
+      "knowledge": [
+        "审计方法",
+        "法律法规",
+        "审计模型"
+      ],
+      "outputs": [
+        "审计实施方案",
+        "审计事项清单",
+        "人员分工建议"
+      ]
+    },
+    {
+      "id": "data.intake",
+      "name": "多源数据接入",
+      "icon": "📥",
+      "app": "general",
+      "phase": "audit-data",
+      "tag": "数据采集",
+      "goal": "对接财政、税务、社保、银行等多源数据，自动识别格式并完成标准化接入",
+      "components": [
+        "c.collect",
+        "c.parse",
+        "c.clean"
+      ],
+      "knowledge": [],
+      "outputs": [
+        "数据接入报告",
+        "格式转换日志",
+        "数据质量初评"
+      ]
+    },
+    {
+      "id": "data.clean",
+      "name": "数据质量检查",
+      "icon": "🧹",
+      "app": "general",
+      "phase": "audit-data",
+      "tag": "数据治理",
+      "goal": "检查数据完整性、一致性、准确性，识别缺失值、异常值和重复记录",
+      "components": [
+        "c.collect",
+        "c.clean",
+        "c.stat",
+        "c.llm",
+        "c.doc"
+      ],
+      "knowledge": [
+        "审计方法"
+      ],
+      "outputs": [
+        "数据质量报告",
+        "问题数据清单",
+        "清洗建议"
+      ]
+    },
+    {
+      "id": "evi.summary",
+      "name": "疑点汇总核实",
+      "icon": "🔍",
+      "app": "general",
+      "phase": "audit-evidence",
+      "tag": "疑点核实",
+      "goal": "汇总各分析场景产出的疑点，去重合并，生成待核实事项清单",
+      "components": [
+        "c.collect",
+        "c.clean",
+        "c.query",
+        "c.llm",
+        "c.doc"
+      ],
+      "knowledge": [
+        "审计方法",
+        "法律法规"
+      ],
+      "outputs": [
+        "疑点汇总清单",
+        "核实任务分配表",
+        "取证要求"
+      ]
+    },
+    {
+      "id": "evi.workpaper",
+      "name": "审计底稿生成",
+      "icon": "📝",
+      "app": "general",
+      "phase": "audit-evidence",
+      "tag": "底稿编制",
+      "goal": "根据审计发现和证据，自动生成标准化审计工作底稿",
+      "components": [
+        "c.kb",
+        "c.llm",
+        "c.doc"
+      ],
+      "knowledge": [
+        "审计方法",
+        "法律法规"
+      ],
+      "outputs": [
+        "审计工作底稿",
+        "证据索引表",
+        "底稿复核要点"
+      ]
+    },
+    {
+      "id": "rpt.draft",
+      "name": "审计报告起草",
+      "icon": "📊",
+      "app": "general",
+      "phase": "audit-report",
+      "tag": "报告起草",
+      "goal": "汇总审计发现、定性问题、提出建议，起草审计报告初稿",
+      "components": [
+        "c.collect",
+        "c.kb",
+        "c.llm",
+        "c.doc"
+      ],
+      "knowledge": [
+        "审计方法",
+        "法律法规"
+      ],
+      "outputs": [
+        "审计报告初稿",
+        "问题定性及法规适用",
+        "审计建议"
+      ]
+    },
+    {
+      "id": "rpt.opinion",
+      "name": "审计意见生成",
+      "icon": "⚖",
+      "app": "general",
+      "phase": "audit-report",
+      "tag": "意见出具",
+      "goal": "根据审计发现严重程度，生成审计意见类型建议和整改要求",
+      "components": [
+        "c.rule",
+        "c.kb",
+        "c.llm",
+        "c.doc"
+      ],
+      "knowledge": [
+        "法律法规",
+        "审计方法"
+      ],
+      "outputs": [
+        "审计意见类型建议",
+        "整改要求清单",
+        "管理建议书"
+      ]
+    },
+    {
+      "id": "rect.track",
+      "name": "整改跟踪管理",
+      "icon": "🔄",
+      "app": "general",
+      "phase": "audit-rectify",
+      "tag": "整改跟踪",
+      "goal": "跟踪被审计单位整改进度，比对整改承诺与实际落实，识别整改不到位问题",
+      "components": [
+        "c.collect",
+        "c.query",
+        "c.stat",
+        "c.kb",
+        "c.llm",
+        "c.doc"
+      ],
+      "knowledge": [
+        "审计方法",
+        "法律法规"
+      ],
+      "outputs": [
+        "整改进度表",
+        "未完成整改清单",
+        "整改效果评估"
+      ]
+    },
+    {
+      "id": "rect.result",
+      "name": "审计成果汇总",
+      "icon": "📈",
+      "app": "general",
+      "phase": "audit-rectify",
+      "tag": "成果统计",
+      "goal": "统计审计项目成果数据（问题金额、整改率、移送线索等），生成成果报告",
+      "components": [
+        "c.collect",
+        "c.stat",
+        "c.llm",
+        "c.doc"
+      ],
+      "knowledge": [],
+      "outputs": [
+        "审计成果统计表",
+        "整改率分析报告",
+        "年度审计工作总结"
+      ]
+    }
+  ],
+  "phases": [
+    {
+      "id": "audit-prep",
+      "name": "审前准备",
+      "icon": "📋",
+      "desc": "项目立项、风险评估、方案编制",
+      "color": "#3b82f6"
+    },
+    {
+      "id": "audit-data",
+      "name": "数据采集与治理",
+      "icon": "📥",
+      "desc": "多源接入、清洗标准化、质量检查",
+      "color": "#0ea5e9"
+    },
+    {
+      "id": "audit-analysis",
+      "name": "审计分析",
+      "icon": "🎯",
+      "desc": "疑点筛查、关联穿透、风险量化",
+      "color": "#8b5cf6"
+    },
+    {
+      "id": "audit-evidence",
+      "name": "审计取证",
+      "icon": "🔍",
+      "desc": "疑点核实、底稿编制、证据固定",
+      "color": "#f59e0b"
+    },
+    {
+      "id": "audit-report",
+      "name": "审计报告",
+      "icon": "📊",
+      "desc": "报告起草、意见出具、征求意见",
+      "color": "#ef4444"
+    },
+    {
+      "id": "audit-rectify",
+      "name": "审计整改",
+      "icon": "🔄",
+      "desc": "整改跟踪、成果统计、闭环管理",
+      "color": "#10b981"
     }
   ]
 }

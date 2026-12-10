@@ -30,6 +30,34 @@ body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Mi
 .header .userbox .avatar { width:30px; height:30px; border-radius:50%; background:var(--accent);
           display:flex; align-items:center; justify-content:center; font-size:13px; font-weight:600; }
 
+/* Breadcrumb */
+/* Status Bar - 位置导航 */
+.status-bar {
+  background:linear-gradient(135deg, #f8fafc 0%, #eef2f8 100%);
+  border-bottom:2px solid var(--border);
+  padding:12px 24px;
+  display:flex; align-items:center; gap:0;
+  font-size:13.5px;
+  box-shadow:0 1px 4px rgba(0,0,0,.04);
+}
+.status-bar .nav-item {
+  display:inline-flex; align-items:center; gap:5px;
+  padding:4px 10px; border-radius:6px;
+  color:var(--text-light); text-decoration:none;
+  transition:all .15s ease;
+  white-space:nowrap;
+}
+.status-bar a.nav-item { color:var(--primary-2); cursor:pointer; }
+.status-bar a.nav-item:hover { background:rgba(45,90,160,.08); color:var(--primary); }
+.status-bar .nav-item.current {
+  background:var(--primary); color:#fff; font-weight:600;
+  box-shadow:0 1px 3px rgba(26,60,110,.2);
+}
+.status-bar .nav-sep {
+  color:#c0c8d4; font-size:16px; margin:0 2px; user-select:none;
+}
+.status-bar .nav-icon { font-size:15px; }
+
 /* Layout */
 .layout { display:flex; gap:18px; padding:18px 24px; max-width:1440px; margin:0 auto; }
 .sidebar { width:230px; flex-shrink:0; }
@@ -137,6 +165,18 @@ body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Mi
 .chat-bubble th,.chat-bubble td { border:1px solid var(--border); padding:4px 8px; text-align:left; }
 .chat-bubble th { background:#eef2f8; }
 .chat-msg.user .chat-bubble h4,.chat-msg.user .chat-bubble h5,.chat-msg.user .chat-bubble code { color:#fff; background:rgba(255,255,255,.15); }
+
+/* Agent detail panel */
+.detail-body { font-size:12.5px; line-height:1.7; color:var(--text); }
+.detail-body.expanded { max-height:2000px !important; }
+.detail-body h1,.detail-body h2,.detail-body h3 { font-size:13px; color:var(--primary); margin:10px 0 4px; }
+.detail-body p { margin-bottom:6px; }
+.detail-body ul,.detail-body ol { margin:4px 0 8px 18px; }
+.detail-body li { margin-bottom:2px; }
+.detail-body strong { color:var(--primary-2); }
+.detail-body code { background:#e8edf5; padding:1px 4px; border-radius:3px; font-size:11.5px; }
+.detail-body pre { background:#0f1b2d; color:#dbe7ff; padding:8px 10px; border-radius:6px; overflow-x:auto; margin:6px 0; font-size:11px; }
+.detail-body pre code { background:none; color:inherit; padding:0; }
 .chat-input-row { display:flex; gap:8px; padding:10px 12px; border-top:1px solid var(--border); background:#fafbfd; }
 .chat-input-row textarea { flex:1; resize:none; border:1px solid var(--border); border-radius:8px; padding:8px 10px;
     font-size:13.5px; font-family:inherit; height:44px; outline:none; }
@@ -166,6 +206,12 @@ body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Mi
   </div>
 </header>
 
+<div class="status-bar" id="statusBar">
+  <a class="nav-item" href="/"><span class="nav-icon">🛡</span> 审计智能平台</a>
+  <span class="nav-sep">›</span>
+  <span id="bcPlatform" class="nav-item" style="opacity:.6">加载中…</span>
+</div>
+
 <div class="layout">
   <aside class="sidebar">
     <div class="panel">
@@ -187,6 +233,13 @@ body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Mi
     <div class="panel">
       <h3><span class="icon">🧾</span>本 Agent 说明</h3>
       <div class="info-kv" id="info"><div class="sub-note">加载中…</div></div>
+    </div>
+    <div class="panel" id="detailPanel" style="display:none;">
+      <h3 style="cursor:pointer;user-select:none;" onclick="toggleDetail()">
+        <span class="icon">📖</span>Agent 详细说明
+        <span id="detailArrow" style="margin-left:auto;font-size:12px;transition:transform .2s;">▼</span>
+      </h3>
+      <div id="detailContent" class="detail-body" style="max-height:0;overflow:hidden;transition:max-height .3s ease;"></div>
     </div>
   </aside>
 
@@ -235,8 +288,21 @@ const PLATFORM_ID = _q.get('platform')
   || (function () { try { return localStorage.getItem('audit_platform_id') || 'general'; } catch (e) { return 'general'; } })();
 const GENERAL = { id:'general', name:'通用审计助手', icon:'🧠', category:'assist',
   description:'不限工具的开放式审计问答：思路、法规口径、报告措辞都可以问。可上传数据文件辅助分析。',
-  keywords:[], reply:'' };
+  keywords:[], reply:'',
+  detail:'**用途**：不限场景的开放式审计问答助手，可咨询审计思路、法规口径、报告措辞等任何问题。支持上传数据文件辅助分析。\n\n**适用场景**：日常审计工作咨询、审计方案编写、法规查询、数据分析思路。\n\n**内部机制**：\n1. **大模型对话** — 接入审计领域大模型，基于审计专业知识库进行问答\n2. **知识库检索** — 自动匹配相关法规、审计准则、案例\n3. **文件分析** — 上传 CSV/TXT/Excel 文件后，自动解析内容并注入分析上下文\n4. **多轮对话** — 保持上下文连续性，支持追问和深入讨论\n\n**所需数据**：无特定要求，按需上传\n\n**产出**：审计建议、法规引用、分析报告、数据洞察\n\n**特点**：通用性强，适合探索性问题；专业 Agent 适合有明确筛查目标的场景'
+};
 let TOOL = null, REG = {categories:[],tools:[]}, PEND = [];
+let _detailOpen = false;
+function toggleDetail() {
+  _detailOpen = !_detailOpen;
+  const dc = document.getElementById('detailContent');
+  const arrow = document.getElementById('detailArrow');
+  if (dc) {
+    dc.style.maxHeight = _detailOpen ? '2000px' : '0';
+    dc.style.overflow = _detailOpen ? 'auto' : 'hidden';
+  }
+  if (arrow) arrow.style.transform = _detailOpen ? 'rotate(180deg)' : '';
+}
 
 function needsFile(t) {
   if (t.needsFile === true) return true;
@@ -271,6 +337,16 @@ async function boot() {
   document.title = TOOL.name + ' · 审计智能平台';
   renderTools();
 
+  // ---- 状态栏导航 ----
+  const bcEl = document.getElementById('bcPlatform');
+  if (bcEl) {
+    const platformName = PLATFORM_ID === 'general' ? '通用审计' : (REG.platform || PLATFORM_ID);
+    bcEl.outerHTML =
+      '<a class="nav-item" href="/?platform=' + encodeURIComponent(PLATFORM_ID) + '">' + esc(platformName) + '</a>'
+      + '<span class="nav-sep">›</span>'
+      + '<span class="nav-item current"><span class="nav-icon">' + (TOOL.icon || '🔧') + '</span> ' + esc(TOOL.name) + '</span>';
+  }
+
   const cat = REG.categories.find(c => c.id === TOOL.category);
   $('agentHead').innerHTML =
     '<div class="big-icon">' + (TOOL.icon||'🔧') + '</div>' +
@@ -293,6 +369,17 @@ async function boot() {
     (TOOL.description || '独立工作台已就绪。') +
     (needsFile(TOOL) ? '\n\n> 📎 **本 Agent 支持上传数据文件**：把 CSV/TXT 拖进上传区，或点 📎 选择文件；上传后其内容会进入分析上下文。' : '') +
     '\n\n直接输入指令开始，或使用上方快捷指令。');
+
+  // ---- Agent 详细说明 ----
+  if (TOOL.detail) {
+    const dp = $('detailPanel');
+    const dc = $('detailContent');
+    if (dp && dc) {
+      dp.style.display = '';
+      dc.innerHTML = md(TOOL.detail);
+    }
+  }
+
   probeLLM();
 }
 

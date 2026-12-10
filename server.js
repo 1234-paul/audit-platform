@@ -279,8 +279,120 @@ async function handleChat(req, res) {
   }
 }
 
+// ---- 简易认证 ----
+const AUTH_USER = process.env.AUTH_USER || '1';
+const AUTH_PASS = process.env.AUTH_PASS || '1';
+const AUTH_SECRET = process.env.AUTH_SECRET || 'audit-platform-secret-key-2026';
+
+function authToken(user, pass) {
+  return crypto.createHash('sha256').update(user + ':' + pass + ':' + AUTH_SECRET).digest('hex');
+}
+
+function parseCookies(req) {
+  const obj = {};
+  (req.headers.cookie || '').split(';').forEach(s => {
+    const [k, v] = s.trim().split('=');
+    if (k) obj[k] = decodeURIComponent(v || '');
+  });
+  return obj;
+}
+
+function isAuthenticated(req) {
+  const cookies = parseCookies(req);
+  return cookies['auth'] === authToken(AUTH_USER, AUTH_PASS);
+}
+
+const LOGIN_HTML = `<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>审计智能平台 - 登录</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{min-height:100vh;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#1e3a5f 0%,#2d5a87 50%,#1a4a6e 100%);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+.login-box{background:rgba(255,255,255,0.95);backdrop-filter:blur(20px);border-radius:20px;padding:48px 40px;width:400px;box-shadow:0 25px 60px rgba(0,0,0,0.3)}
+.logo{text-align:center;margin-bottom:32px}
+.logo svg{width:56px;height:56px;fill:#1e3a5f}
+.logo h1{font-size:22px;color:#1e3a5f;margin-top:12px;font-weight:700}
+.logo p{font-size:13px;color:#6b7280;margin-top:4px}
+.field{margin-bottom:20px}
+.field label{display:block;font-size:13px;font-weight:600;color:#374151;margin-bottom:6px}
+.field input{width:100%;padding:12px 16px;border:2px solid #e5e7eb;border-radius:10px;font-size:15px;transition:all .2s;outline:none;background:#f9fafb}
+.field input:focus{border-color:#2d5a87;background:#fff;box-shadow:0 0 0 3px rgba(45,90,135,0.1)}
+.btn{width:100%;padding:14px;background:linear-gradient(135deg,#1e3a5f,#2d5a87);color:#fff;border:none;border-radius:10px;font-size:16px;font-weight:600;cursor:pointer;transition:all .2s;margin-top:8px}
+.btn:hover{transform:translateY(-1px);box-shadow:0 8px 24px rgba(30,58,95,0.4)}
+.btn:active{transform:translateY(0)}
+.error{color:#dc2626;font-size:13px;text-align:center;margin-top:12px;min-height:20px}
+</style>
+</head>
+<body>
+<div class="login-box">
+  <div class="logo">
+    <svg viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
+    <h1>审计智能平台</h1>
+    <p>Audit Intelligence Platform</p>
+  </div>
+  <form method="POST" action="/login">
+    <div class="field">
+      <label>用户名</label>
+      <input type="text" name="username" autocomplete="username" required autofocus placeholder="请输入用户名">
+    </div>
+    <div class="field">
+      <label>密码</label>
+      <input type="password" name="password" autocomplete="current-password" required placeholder="请输入密码">
+    </div>
+    <button type="submit" class="btn">登 录</button>
+    <div class="error" id="err"></div>
+  </form>
+</div>
+<script>
+const params = new URLSearchParams(location.search);
+if(params.get('e')) document.getElementById('err').textContent = '用户名或密码错误';
+</script>
+</body>
+</html>`;
+
 http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
+
+  // ---- 登录/登出 ----
+  if (u.pathname === '/login' && req.method === 'GET') {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    return res.end(LOGIN_HTML);
+  }
+  if (u.pathname === '/login' && req.method === 'POST') {
+    let body = '';
+    req.on('data', d => { body += d; if (body.length > 1e4) req.destroy(); });
+    req.on('end', () => {
+      const params = new URLSearchParams(body);
+      const username = params.get('username') || '';
+      const password = params.get('password') || '';
+      if (username === AUTH_USER && password === AUTH_PASS) {
+        res.writeHead(302, {
+          'Set-Cookie': 'auth=' + authToken(username, password) + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=43200',
+          'Location': '/'
+        });
+      } else {
+        res.writeHead(302, { 'Location': '/login?e=1' });
+      }
+      return res.end();
+    });
+    return;
+  }
+  if (u.pathname === '/logout') {
+    res.writeHead(302, {
+      'Set-Cookie': 'auth=; Path=/; HttpOnly; Max-Age=0',
+      'Location': '/login'
+    });
+    return res.end();
+  }
+
+  // ---- 认证检查 ----
+  if (!isAuthenticated(req)) {
+    res.writeHead(302, { 'Location': '/login' });
+    return res.end();
+  }
 
   // ---- 上传（对话附件）----
   if (u.pathname === '/api/upload' && req.method === 'POST') {
@@ -564,6 +676,7 @@ http.createServer((req, res) => {
         ...c, usedBy: compUsage.get(c.id) || [],
       })),
       scenarios: arch.scenarios,
+      phases: arch.phases || [],
       apps: Object.entries(byApp).map(([id, v]) => ({
         id,
         name: v.app ? v.app.name : id,
@@ -1071,7 +1184,13 @@ http.createServer((req, res) => {
   if (!fp.startsWith(root) || !fs.existsSync(fp) || !fs.statSync(fp).isFile()) {
     res.writeHead(404); return res.end('not found');
   }
-  res.writeHead(200, { 'Content-Type': MIME[path.extname(fp)] || 'application/octet-stream' });
+  const headers = { 'Content-Type': MIME[path.extname(fp)] || 'application/octet-stream' };
+  if (path.extname(fp) === '.html') {
+    headers['Cache-Control'] = 'no-cache, no-store, must-revalidate';
+    headers['Pragma'] = 'no-cache';
+    headers['Expires'] = '0';
+  }
+  res.writeHead(200, headers);
   fs.createReadStream(fp).pipe(res);
 }).listen(PORT, () => {
   console.log('');

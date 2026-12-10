@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Agent 编排蓝图 · 审计智能平台</title>
+<style>
+:root{--bg:#f8fafc;--card:#fff;--border:#e2e8f0;--primary:#3b82f6;--text:#1e293b;--muted:#64748b;--radius:10px;
+--c-data:#0ea5e9;--c-algo:#8b5cf6;--c-know:#f59e0b;--c-ai:#ef4444;--c-out:#10b981;--c-run:#6b7280;}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);line-height:1.6}
+.status-bar{display:flex;align-items:center;gap:8px;padding:10px 20px;background:linear-gradient(135deg,#f8fafc,#eef2f8);border-bottom:2px solid var(--border);font-size:14px;position:sticky;top:0;z-index:100}
+.nav-icon{font-size:18px}.nav-sep{color:var(--muted);font-size:12px}
+.nav-item{color:var(--muted);text-decoration:none;transition:color .2s}.nav-item:hover{color:var(--primary)}
+.nav-item.current{color:var(--primary);font-weight:600}
+
+.container{max-width:1200px;margin:0 auto;padding:24px 20px}
+h1{font-size:24px;font-weight:700;margin-bottom:4px}
+.subtitle{color:var(--muted);font-size:14px;margin-bottom:24px}
+
+/* === 三层架构总览 === */
+.arch-layers{display:flex;gap:0;margin-bottom:32px;position:relative}
+.layer-col{flex:1;min-width:0}
+.layer-head{padding:12px 16px;border-radius:var(--radius) var(--radius) 0 0;color:#fff;font-weight:700;font-size:15px;display:flex;align-items:center;gap:8px}
+.layer-head small{font-weight:400;opacity:.8;font-size:12px;margin-left:auto}
+.layer-body{background:var(--card);border:1px solid var(--border);border-top:0;border-radius:0 0 var(--radius) var(--radius);padding:12px;min-height:120px}
+.layer-col:not(:last-child){margin-right:2px}
+.l-app .layer-head{background:linear-gradient(135deg,#3b82f6,#2563eb)}
+.l-sc .layer-head{background:linear-gradient(135deg,#8b5cf6,#7c3aed)}
+.l-comp .layer-head{background:linear-gradient(135deg,#0ea5e9,#0284c7)}
+
+.layer-item{padding:8px 12px;border-radius:6px;margin-bottom:4px;font-size:13px;cursor:pointer;transition:all .15s;border:1px solid transparent}
+.layer-item:hover{border-color:var(--primary);background:#f0f7ff}
+.layer-item.active{border-color:var(--primary);background:#eff6ff;box-shadow:0 0 0 2px rgba(59,130,246,.15)}
+.layer-item .li-icon{margin-right:4px}
+.layer-item .li-name{font-weight:600}
+.layer-item .li-desc{color:var(--muted);font-size:11px;margin-top:2px}
+
+/* === 连接器 === */
+.arch-flow{display:flex;align-items:center;justify-content:center;gap:12px;margin-bottom:32px;padding:16px;background:var(--card);border-radius:var(--radius);border:1px solid var(--border)}
+.flow-step{display:flex;align-items:center;gap:8px;padding:8px 16px;border-radius:20px;font-size:13px;font-weight:600;white-space:nowrap}
+.flow-arrow{color:var(--muted);font-size:18px}
+.fs-user{background:#dbeafe;color:#1e40af}
+.fs-route{background:#fce7f3;color:#9d174d}
+.fs-scenario{background:#ede9fe;color:#5b21b6}
+.fs-component{background:#e0f2fe;color:#0369a1}
+.fs-rag{background:#fef3c7;color:#92400e}
+.fs-llm{background:#fee2e2;color:#991b1b}
+.fs-output{background:#d1fae5;color:#065f46}
+
+/* === Agent 卡片网格 === */
+.section-title{font-size:18px;font-weight:700;margin:24px 0 12px;display:flex;align-items:center;gap:8px}
+.section-title .badge{font-size:12px;background:#e0e7ff;color:#3730a3;padding:2px 8px;border-radius:10px;font-weight:600}
+
+.platform-tabs{display:flex;gap:6px;margin-bottom:16px;flex-wrap:wrap}
+.ptab{padding:6px 16px;border-radius:20px;font-size:13px;font-weight:600;cursor:pointer;border:1px solid var(--border);background:var(--card);transition:all .15s}
+.ptab:hover{border-color:var(--primary);color:var(--primary)}
+.ptab.active{background:var(--primary);color:#fff;border-color:var(--primary)}
+
+.agent-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:16px;margin-bottom:32px}
+.agent-card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:16px;cursor:pointer;transition:all .2s}
+.agent-card:hover{border-color:var(--primary);box-shadow:0 4px 12px rgba(59,130,246,.1);transform:translateY(-1px)}
+.agent-card.expanded{grid-column:1/-1;cursor:default}
+.ac-head{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.ac-icon{font-size:28px;line-height:1}
+.ac-name{font-size:16px;font-weight:700}
+.ac-platform{font-size:11px;padding:2px 8px;border-radius:10px;font-weight:600;margin-left:auto}
+.ac-desc{font-size:13px;color:var(--muted);margin-bottom:10px}
+
+/* 组件流水线 */
+.pipeline{display:flex;align-items:center;gap:0;flex-wrap:wrap;margin:8px 0}
+.pipe-node{display:inline-flex;align-items:center;gap:4px;padding:4px 10px;border-radius:6px;font-size:11px;font-weight:600;color:#fff;white-space:nowrap;position:relative}
+.pipe-node::after{content:"→";position:absolute;right:-10px;top:50%;transform:translateY(-50%);color:var(--muted);font-size:12px;font-weight:400}
+.pipe-node:last-child::after{display:none}
+.pn-data{background:var(--c-data)}.pn-algo{background:var(--c-algo)}
+.pn-know{background:var(--c-know)}.pn-ai{background:var(--c-ai)}
+.pn-out{background:var(--c-out)}.pn-run{background:var(--c-run)}
+
+/* 展开详情 */
+.ac-detail{display:none;margin-top:12px;padding-top:12px;border-top:1px solid var(--border)}
+.agent-card.expanded .ac-detail{display:block}
+.detail-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.detail-box{background:#f8fafc;border-radius:8px;padding:12px}
+.detail-box h4{font-size:13px;font-weight:700;margin-bottom:6px;display:flex;align-items:center;gap:6px}
+.detail-box ul{list-style:none;padding:0}
+.detail-box li{font-size:12px;padding:3px 0;color:var(--muted);display:flex;align-items:flex-start;gap:6px}
+.detail-box li::before{content:"•";color:var(--primary);font-weight:bold;flex-shrink:0}
+
+/* 运行时流程 */
+.runtime-flow{background:#f1f5f9;border-radius:8px;padding:16px;margin-top:12px}
+.runtime-flow h4{font-size:13px;font-weight:700;margin-bottom:8px}
+.rf-steps{display:flex;flex-direction:column;gap:6px}
+.rf-step{display:flex;align-items:flex-start;gap:10px;font-size:12px}
+.rf-num{width:22px;height:22px;border-radius:50%;background:var(--primary);color:#fff;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;flex-shrink:0}
+.rf-label{font-weight:600}
+.rf-desc{color:var(--muted)}
+.rf-code{background:#e2e8f0;padding:1px 6px;border-radius:4px;font-family:monospace;font-size:11px}
+
+/* 组件总览 */
+.comp-section{margin-top:32px}
+.comp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.comp-card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:14px;transition:all .15s}
+.comp-card:hover{border-color:var(--primary);box-shadow:0 2px 8px rgba(59,130,246,.08)}
+.cc-head{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.cc-icon{font-size:20px}
+.cc-name{font-weight:700;font-size:14px}
+.cc-group{font-size:10px;padding:2px 6px;border-radius:8px;color:#fff;margin-left:auto;font-weight:600}
+.cc-desc{font-size:12px;color:var(--muted);margin-bottom:6px}
+.cc-io{font-size:11px;background:#f1f5f9;padding:6px 8px;border-radius:6px;font-family:monospace;color:var(--muted)}
+.cc-impl{font-size:11px;color:var(--muted);margin-top:4px}
+
+/* 筛选 */
+.filter-bar{display:flex;gap:8px;align-items:center;margin-bottom:16px;flex-wrap:wrap}
+.filter-bar input{padding:6px 12px;border:1px solid var(--border);border-radius:8px;font-size:13px;flex:1;min-width:200px;outline:none}
+.filter-bar input:focus{border-color:var(--primary);box-shadow:0 0 0 2px rgba(59,130,246,.15)}
+.comp-filter{display:flex;gap:4px;flex-wrap:wrap}
+.cf-btn{padding:3px 10px;border-radius:12px;font-size:11px;font-weight:600;cursor:pointer;border:1px solid var(--border);background:var(--card);transition:all .15s}
+.cf-btn:hover,.cf-btn.active{color:#fff;border-color:transparent}
+.cf-btn[data-g="data"].active{background:var(--c-data)}.cf-btn[data-g="algo"].active{background:var(--c-algo)}
+.cf-btn[data-g="know"].active{background:var(--c-know)}.cf-btn[data-g="ai"].active{background:var(--c-ai)}
+.cf-btn[data-g="out"].active{background:var(--c-out)}.cf-btn[data-g="run"].active{background:var(--c-run)}
+
+.tag-row{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px}
+.tag{font-size:10px;padding:1px 6px;border-radius:6px;background:#f1f5f9;color:var(--muted)}
+.hidden{display:none!important}
+@media(max-width:768px){.arch-layers{flex-direction:column}.detail-grid{grid-template-columns:1fr}.agent-grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+
+<div class="status-bar" id="statusBar">
+  <span class="nav-icon">🛡</span>
+  <a class="nav-item" href="/">审计智能平台</a>
+  <span class="nav-sep">›</span>
+  <span class="nav-item current">🔧 Agent 编排蓝图</span>
+</div>
+
+<div class="container">
+  <h1>🔧 Agent 编排蓝图</h1>
+  <p class="subtitle">可视化展示每个 Agent 如何通过三层架构从组件组装而来 — 应用层 → 场景层 → 组件层</p>
+
+  <!-- 三层架构总览 -->
+  <div class="arch-layers" id="archLayers">
+    <div class="layer-col l-app">
+      <div class="layer-head">🏛 智能应用层 <small>Application</small></div>
+      <div class="layer-body" id="layerApp"></div>
+    </div>
+    <div class="layer-col l-sc">
+      <div class="layer-head">🎯 智能场景层 <small>Scenario</small></div>
+      <div class="layer-body" id="layerSc"></div>
+    </div>
+    <div class="layer-col l-comp">
+      <div class="layer-head">🧩 智能组件层 <small>Component</small></div>
+      <div class="layer-body" id="layerComp"></div>
+    </div>
+  </div>
+
+  <!-- 运行时请求流 -->
+  <div class="arch-flow">
+    <div class="flow-step fs-user">👤 用户输入</div>
+    <span class="flow-arrow">→</span>
+    <div class="flow-step fs-route">🔀 平台路由</div>
+    <span class="flow-arrow">→</span>
+    <div class="flow-step fs-scenario">🎯 场景编排</div>
+    <span class="flow-arrow">→</span>
+    <div class="flow-step fs-component">🧩 组件执行</div>
+    <span class="flow-arrow">→</span>
+    <div class="flow-step fs-rag">🔍 知识库 RAG</div>
+    <span class="flow-arrow">→</span>
+    <div class="flow-step fs-llm">🧠 LLM 推理</div>
+    <span class="flow-arrow">→</span>
+    <div class="flow-step fs-output">📝 结果交付</div>
+  </div>
+
+  <!-- Agent 列表 -->
+  <div class="section-title">🎯 场景 Agent 列表 <span class="badge" id="agentCount">0</span></div>
+
+  <div class="platform-tabs" id="platformTabs"></div>
+  <div class="filter-bar">
+    <input type="text" id="searchInput" placeholder="搜索 Agent 名称 / 关键词…">
+    <div class="comp-filter" id="compFilter"></div>
+  </div>
+
+  <div class="agent-grid" id="agentGrid"></div>
+
+  <!-- 组件总览 -->
+  <div class="comp-section">
+    <div class="section-title">🧩 全部组件 <span class="badge" id="compCount">0</span></div>
+    <div class="comp-grid" id="compGrid"></div>
+  </div>
+</div>
+
+<script>
+/* ===== 全局变量 ===== */
+let ARCH = null;
+let AGENTS = [];
+let COMP_MAP = {};
+
+const GROUP_CSS = {'数据':'data','算法':'algo','知识':'know','智能':'ai','输出':'out','运行时':'run'};
+
+let PLATFORMS = [];
+let PLATFORM_META = {};
+
+/* ===== 从 API 加载数据 ===== */
+async function boot() {
+  try {
+    const [archRes, toolsRes] = await Promise.all([
+      fetch('/api/architecture').then(r => r.json()),
+      fetch('/api/tools').then(r => r.json())
+    ]);
+
+    ARCH = {
+      components: archRes.components || [],
+      scenarios: archRes.scenarios || [],
+      layers: archRes.layers || []
+    };
+
+    /* 平台列表 */
+    PLATFORMS = [{id:'all',name:'全部',icon:'🌐'}];
+    (archRes.apps || []).forEach(a => {
+      PLATFORMS.push({id:a.id, name:a.name, icon:a.icon||'📦'});
+    });
+    PLATFORMS.forEach(p => PLATFORM_META[p.id] = p);
+
+    /* 工具映射 */
+    const toolMap = {};
+    (toolsRes.tools || []).forEach(t => toolMap[t.id] = t);
+    /* 也尝试加载各平台的 agents */
+    const paTools = {};
+    for (const p of PLATFORMS) {
+      if (p.id === 'all') continue;
+      try {
+        const r = await fetch('/api/tools?platform=' + p.id).then(r => r.json());
+        (r.tools || []).forEach(t => paTools[t.id] = t);
+      } catch(e) {}
+    }
+
+    /* 构建 Agent 列表 */
+    ARCH.scenarios.forEach(sc => {
+      const t = toolMap[sc.id] || paTools[sc.id] || null;
+      AGENTS.push({
+        id: sc.id, name: sc.name, icon: sc.icon, app: sc.app,
+        goal: sc.goal, components: sc.components || [],
+        knowledge: sc.knowledge || [], outputs: sc.outputs || [],
+        description: (t && t.description) || sc.goal,
+        detail: (t && t.detail) || '', reply: (t && t.reply) || ''
+      });
+    });
+
+    /* 组件映射 */
+    ARCH.components.forEach(c => COMP_MAP[c.id] = c);
+
+    renderTabs();
+    renderCompFilter();
+    renderLayers();
+    renderAgents();
+    renderComponents();
+  } catch(e) {
+    document.getElementById('agentGrid').innerHTML = '<div style="padding:40px;text-align:center;color:var(--muted)">数据加载失败: ' + esc(e.message) + '</div>';
+  }
+}
+
+/* ===== 渲染三层架构 ===== */
+function renderLayers() {
+  const appEl = document.getElementById('layerApp');
+  const scEl = document.getElementById('layerSc');
+  const compEl = document.getElementById('layerComp');
+
+  // 应用层
+  PLATFORMS.filter(p=>p.id!=='all').forEach(p => {
+    const count = AGENTS.filter(a => a.app === p.id).length;
+    const d = document.createElement('div');
+    d.className = 'layer-item';
+    d.innerHTML = '<span class="li-icon">' + p.icon + '</span><span class="li-name">' + p.name + '</span><div class="li-desc">' + count + ' 个场景 Agent</div>';
+    d.onclick = () => { selectPlatform(p.id); };
+    appEl.appendChild(d);
+  });
+
+  // 场景层（按当前筛选）
+  renderScenarioLayer();
+
+  // 组件层
+  ARCH.components.forEach(c => {
+    const d = document.createElement('div');
+    d.className = 'layer-item';
+    d.innerHTML = '<span class="li-icon">' + c.icon + '</span><span class="li-name">' + c.name + '</span><div class="li-desc">' + c.group + ' · ' + esc(c.desc.slice(0,30)) + '</div>';
+    compEl.appendChild(d);
+  });
+}
+
+function renderScenarioLayer() {
+  const scEl = document.getElementById('layerSc');
+  scEl.innerHTML = '';
+  const filtered = currentPlatform === 'all' ? AGENTS : AGENTS.filter(a => a.app === currentPlatform);
+  filtered.slice(0, 12).forEach(sc => {
+    const d = document.createElement('div');
+    d.className = 'layer-item';
+    d.innerHTML = '<span class="li-icon">' + sc.icon + '</span><span class="li-name">' + esc(sc.name) + '</span><div class="li-desc">' + sc.components.length + ' 组件 · ' + esc(sc.app) + '</div>';
+    d.onclick = () => {
+      const card = document.getElementById('agent-' + sc.id);
+      if (card) { card.scrollIntoView({behavior:'smooth',block:'center'}); toggleAgent(card, sc.id); }
+    };
+    scEl.appendChild(d);
+  });
+  if (filtered.length > 12) {
+    const more = document.createElement('div');
+    more.className = 'layer-item';
+    more.innerHTML = '<span class="li-name" style="color:var(--muted)">… 还有 ' + (filtered.length - 12) + ' 个</span>';
+    scEl.appendChild(more);
+  }
+}
+
+/* ===== 渲染 Agent 卡片 ===== */
+let currentPlatform = 'all';
+let searchQuery = '';
+let filterComps = new Set();
+
+function renderTabs() {
+  const el = document.getElementById('platformTabs');
+  el.innerHTML = '';
+  PLATFORMS.forEach(p => {
+    const d = document.createElement('div');
+    d.className = 'ptab' + (currentPlatform === p.id ? ' active' : '');
+    d.textContent = p.icon + ' ' + p.name;
+    d.onclick = () => selectPlatform(p.id);
+    el.appendChild(d);
+  });
+}
+
+function renderCompFilter() {
+  const el = document.getElementById('compFilter');
+  el.innerHTML = '';
+  const groups = ['数据','算法','知识','智能','输出','运行时'];
+  groups.forEach(g => {
+    const d = document.createElement('div');
+    d.className = 'cf-btn' + (filterComps.has(g) ? ' active' : '');
+    d.dataset.g = GROUP_CSS[g];
+    d.textContent = g;
+    d.onclick = () => {
+      if (filterComps.has(g)) filterComps.delete(g); else filterComps.add(g);
+      d.classList.toggle('active');
+      renderAgents();
+    };
+    el.appendChild(d);
+  });
+}
+
+function selectPlatform(id) {
+  currentPlatform = id;
+  renderTabs();
+  renderAgents();
+  renderScenarioLayer();
+}
+
+function toggleAgent(card, id) {
+  const wasExpanded = card.classList.contains('expanded');
+  document.querySelectorAll('.agent-card.expanded').forEach(c => c.classList.remove('expanded'));
+  if (!wasExpanded) {
+    card.classList.add('expanded');
+    renderAgentDetail(card, id);
+  }
+}
+
+function renderAgents() {
+  const grid = document.getElementById('agentGrid');
+  grid.innerHTML = '';
+  let filtered = currentPlatform === 'all' ? [...AGENTS] : AGENTS.filter(a => a.app === currentPlatform);
+
+  if (searchQuery) {
+    const q = searchQuery.toLowerCase();
+    filtered = filtered.filter(a =>
+      a.name.toLowerCase().includes(q) ||
+      a.description.toLowerCase().includes(q) ||
+      (a.knowledge || []).some(k => k.toLowerCase().includes(q))
+    );
+  }
+
+  if (filterComps.size > 0) {
+    const groupToIds = {};
+    ARCH.components.forEach(c => {
+      if (filterComps.has(c.group)) {
+        if (!groupToIds[c.group]) groupToIds[c.group] = [];
+        groupToIds[c.group].push(c.id);
+      }
+    });
+    const allowedIds = new Set(Object.values(groupToIds).flat());
+    filtered = filtered.filter(a => a.components.some(cid => allowedIds.has(cid)));
+  }
+
+  document.getElementById('agentCount').textContent = filtered.length;
+
+  filtered.forEach(a => {
+    const pMeta = PLATFORM_META[a.app] || {icon:'❓',name:a.app};
+    const card = document.createElement('div');
+    card.className = 'agent-card';
+    card.id = 'agent-' + a.id;
+
+    let pipeHtml = '';
+    a.components.forEach(cid => {
+      const c = COMP_MAP[cid];
+      if (!c) return;
+      const css = GROUP_CSS[c.group] || 'run';
+      pipeHtml += '<span class="pipe-node pn-' + css + '">' + c.icon + ' ' + esc(c.name.replace('组件','')) + '</span>';
+    });
+
+    card.innerHTML =
+      '<div class="ac-head">' +
+        '<span class="ac-icon">' + a.icon + '</span>' +
+        '<span class="ac-name">' + esc(a.name) + '</span>' +
+        '<span class="ac-platform" style="background:' + (pMeta.id==='finance'?'#fef3c7':pMeta.id==='enterprise'?'#dbeafe':pMeta.id==='social'?'#d1fae5':'#f1f5f9') + ';color:' + (pMeta.id==='finance'?'#92400e':pMeta.id==='enterprise'?'#1e40af':pMeta.id==='social'?'#065f46':'#475569') + '">' + pMeta.icon + ' ' + pMeta.name + '</span>' +
+      '</div>' +
+      '<div class="ac-desc">' + esc(a.description) + '</div>' +
+      '<div class="pipeline">' + pipeHtml + '</div>' +
+      '<div class="ac-detail" id="detail-' + a.id + '"></div>';
+
+    card.onclick = () => toggleAgent(card, a.id);
+    grid.appendChild(card);
+  });
+}
+
+function renderAgentDetail(card, id) {
+  const a = AGENTS.find(x => x.id === id);
+  if (!a) return;
+  const el = card.querySelector('.ac-detail');
+
+  // 组件详情
+  let compDetails = '';
+  a.components.forEach((cid, i) => {
+    const c = COMP_MAP[cid];
+    if (!c) return;
+    compDetails +=
+      '<div class="rf-step">' +
+        '<span class="rf-num">' + (i+1) + '</span>' +
+        '<div><span class="rf-label">' + c.icon + ' ' + esc(c.name) + '</span> <span style="font-size:10px;color:var(--muted)">[' + c.group + ']</span><br>' +
+        '<span class="rf-desc">' + esc(c.desc) + '</span><br>' +
+        '<span class="rf-code">' + esc(c.io) + '</span></div>' +
+      '</div>';
+  });
+
+  // 知识范围
+  let knowHtml = (a.knowledge||[]).map(k => '<li>' + esc(k) + '</li>').join('');
+  // 产出
+  let outHtml = (a.outputs||[]).map(o => '<li>' + esc(o) + '</li>').join('');
+  // 标签
+  let tagHtml = (a.knowledge||[]).concat(a.outputs||[]).map(t => '<span class="tag">' + esc(t) + '</span>').join('');
+
+  el.innerHTML =
+    '<div class="detail-grid">' +
+      '<div class="detail-box"><h4>📚 知识范围</h4><ul>' + (knowHtml || '<li>通用</li>') + '</ul></div>' +
+      '<div class="detail-box"><h4>📦 交付成果</h4><ul>' + (outHtml || '<li>分析报告</li>') + '</ul></div>' +
+    '</div>' +
+    '<div class="runtime-flow"><h4>⚡ 组件执行链路（' + a.components.length + ' 步）</h4><div class="rf-steps">' + compDetails + '</div></div>' +
+    '<div class="runtime-flow" style="margin-top:8px"><h4>🔄 运行时请求流</h4>' +
+      '<div class="rf-steps">' +
+        '<div class="rf-step"><span class="rf-num">1</span><div><span class="rf-label">平台路由</span><br><span class="rf-desc">根据 payload.platform 加载平台上下文（System Prompt + 知识边界 + kbCategories 过滤）</span></div></div>' +
+        '<div class="rf-step"><span class="rf-num">2</span><div><span class="rf-label">场景编排</span><br><span class="rf-desc">scenarioRunner.runScenario() 按序执行各组件，收集 evidence 和 needs</span></div></div>' +
+        '<div class="rf-step"><span class="rf-num">3</span><div><span class="rf-label">附件解析</span><br><span class="rf-desc">loadUpload() 读取用户上传文件，c.parse 提取文本（xlsx/docx/pdf/txt），注入 system prompt</span></div></div>' +
+        '<div class="rf-step"><span class="rf-num">4</span><div><span class="rf-label">知识库 RAG</span><br><span class="rf-desc">kb.buildContext() 中文 2/3-gram + TF-IDF 检索，按平台 kbCategories 过滤，注入检索片段</span></div></div>' +
+        '<div class="rf-step"><span class="rf-num">5</span><div><span class="rf-label">Prompt 组装</span><br><span class="rf-desc">SYSTEM_PROMPT + 平台 addon + 场景上下文 + 附件 + RAG 结果 → 完整 system prompt</span></div></div>' +
+        '<div class="rf-step"><span class="rf-num">6</span><div><span class="rf-label">LLM 推理</span><br><span class="rf-desc">POST /v1/messages（Anthropic 兼容网关），max_tokens=8192，5 分钟超时</span></div></div>' +
+        '<div class="rf-step"><span class="rf-num">7</span><div><span class="rf-label">结果交付</span><br><span class="rf-desc">返回 {text, kb[], scenario{steps[], evidence[], pending[]}}，前端 Markdown 渲染</span></div></div>' +
+      '</div>' +
+    '</div>';
+}
+
+/* ===== 组件总览 ===== */
+function renderComponents() {
+  const grid = document.getElementById('compGrid');
+  grid.innerHTML = '';
+  document.getElementById('compCount').textContent = ARCH.components.length;
+
+  ARCH.components.forEach(c => {
+    const gc = GROUP_CSS[c.group] || 'run';
+    const usedBy = AGENTS.filter(a => a.components.includes(c.id));
+    const d = document.createElement('div');
+    d.className = 'comp-card';
+    d.innerHTML =
+      '<div class="cc-head">' +
+        '<span class="cc-icon">' + c.icon + '</span>' +
+        '<span class="cc-name">' + esc(c.name) + '</span>' +
+        '<span class="cc-group" style="background:var(--c-' + gc + ')">' + c.group + '</span>' +
+      '</div>' +
+      '<div class="cc-desc">' + esc(c.desc) + '</div>' +
+      '<div class="cc-io">' + esc(c.io) + '</div>' +
+      '<div class="cc-impl">📁 ' + esc(c.impl) + ' · 被 ' + usedBy.length + ' 个场景使用</div>' +
+      (c.crossCutting ? '<div style="margin-top:4px"><span class="tag" style="background:#fef3c7;color:#92400e">跨切面 · 全局共享</span></div>' : '');
+    grid.appendChild(d);
+  });
+}
+
+/* ===== 工具函数 ===== */
+function esc(s) {
+  return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+/* ===== 搜索 ===== */
+document.getElementById('searchInput').addEventListener('input', e => {
+  searchQuery = e.target.value.trim();
+  renderAgents();
+});
+
+/* ===== 启动 ===== */
+boot();
+</script>
+</body>
+</html>
