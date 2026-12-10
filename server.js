@@ -225,9 +225,16 @@ async function handleChat(req, res) {
     const q = lastUser ? String(lastUser.content || '') : '';
     if (q.trim()) {
       try {
+        /* 层级限定：默认召回「个人 + 公共 + 当前行业」，可由前端关闭某一层 */
+        const industry = pf && pf.id !== 'general' ? pf.id : (payload.industry || null);
+        let scopes = Array.isArray(payload.kbScopes) && payload.kbScopes.length
+          ? payload.kbScopes
+          : ['personal', 'public', 'industry'];
+        /* 无行业上下文时（通用平台）不召回行业库，避免跨行业知识串场；行业库仍可在知识库页单独管理 */
+        if (!industry) scopes = scopes.filter(s => s !== 'industry');
         /* 平台限定：取更多候选后按分类过滤，保证垂直平台只召回本领域知识 */
         const need = pf ? Math.min(12, (payload.kbTopK || 4) * 3) : (payload.kbTopK || 4);
-        const ctx = kb.buildContext(q, { topK: need, maxChars: pf ? 12000 : 6000 });
+        const ctx = kb.buildContext(q, { topK: need, maxChars: pf ? 12000 : 6000, scopes, industry });
         let hits = ctx.hits || [];
         if (pf) hits = hits.filter(h => platformAllows(pf, h.category || '未分类'));
         const limit = payload.kbTopK || 4;
@@ -235,14 +242,15 @@ async function handleChat(req, res) {
 
         let text = '';
         for (const h of hits) {
-          const block = '\n--- 来源：《' + h.title + '》（' + (h.name || h.docName || '') + '，片段 ' + (h.chunk + 1) + '）---\n'
+          const scopeTag = (kb.SCOPE_LABEL[h.scope] || '公共') + (h.scope === 'industry' && h.industry ? '·' + h.industry : '');
+          const block = '\n--- 来源：《' + h.title + '》［' + scopeTag + '库］（' + (h.name || h.docName || '') + '，片段 ' + (h.chunk + 1) + '）---\n'
             + String(h.text || '').slice(0, 2000);
           if (text.length + block.length > (pf ? 8000 : 6000)) break;
           text += block;
         }
         if (text) {
           system += '\n\n【知识库检索结果（来自' + (pf ? pf.name : '本单位审计知识库') + '，优先依据以下内容作答，并在引用处标注来源文件名）】' + text;
-          kbHits = hits.map(h => ({ docId: h.docId, title: h.title, name: h.name || h.docName, chunk: h.chunk, score: h.score, category: h.category }));
+          kbHits = hits.map(h => ({ docId: h.docId, title: h.title, name: h.name || h.docName, chunk: h.chunk, score: h.score, category: h.category, scope: h.scope, industry: h.industry || null }));
         }
       } catch (e) { console.warn('kb context failed:', e.message); }
     }
@@ -636,28 +644,49 @@ http.createServer((req, res) => {
   // ---- 知识库 ----
   if (u.pathname === '/api/kb' && req.method === 'GET') {
     const idx = kb.loadIndex();
+    const scopeQ = u.searchParams.get('scope') || '';
+    const industryQ = u.searchParams.get('industry') || '';
+    const pfId = u.searchParams.get('platform') || '';
+    const pf = pfId ? getPlatform(pfId) : null;
+    const industry = industryQ || (pf && pf.id !== 'general' ? pf.id : '');
+
+    const scopeOk = scopeQ && scopeQ !== 'all'
+      ? kb.scopeFilter({ scopes: [scopeQ], industry })
+      : null;
+
     let docs = idx.docs.slice().sort((a, b) => b.at - a.at);
-    const pf = u.searchParams.get('platform') ? getPlatform(u.searchParams.get('platform')) : null;
+    if (scopeOk) docs = docs.filter(scopeOk);
     if (pf) docs = docs.filter(d => platformAllows(pf, d.category || '未分类'));
-    const st = kb.stats();
+
     return sendJSON(res, 200, {
       ok: true,
-      stats: pf ? {
+      scope: scopeQ || 'all',
+      industry: industry || null,
+      stats: {
         docs: docs.length,
         indexed: docs.filter(d => d.state === 'ok').length,
         chunks: docs.reduce((n, d) => n + (d.chunkCount || 0), 0),
         chars: docs.reduce((n, d) => n + (d.chars || 0), 0),
         categories: [...new Set(docs.map(d => d.category))],
-      } : st,
+      },
+      byScope: kb.statsByScope({ industry }),
       platform: pf ? { id: pf.id, name: pf.name, kbCategories: pf.kbCategories } : null,
+      scopes: kb.SCOPES,
       docs,
     });
   }
   if (u.pathname === '/api/kb/search' && req.method === 'GET') {
     const q = u.searchParams.get('q') || '';
     const topK = Number(u.searchParams.get('topK') || 8);
+    const scopeQ = u.searchParams.get('scope') || '';
+    const industryQ = u.searchParams.get('industry') || '';
+    const pfId = u.searchParams.get('platform') || '';
+    const industry = industryQ || (pfId && pfId !== 'general' ? pfId : '');
     if (!q.trim()) return sendJSON(res, 400, { error: 'q required' });
-    const r = kb.search(q, { topK });
+    const opt = { topK, industry };
+    if (scopeQ && scopeQ !== 'all') opt.scopes = [scopeQ];
+    else opt.scopes = ['personal', 'public', 'industry'];
+    const r = kb.search(q, opt);
     return sendJSON(res, 200, { ok: true, query: q, tokens: r.tokens, hits: r.hits });
   }
   if (u.pathname === '/api/kb/upload' && req.method === 'POST') {
@@ -665,6 +694,8 @@ http.createServer((req, res) => {
     const category = u.searchParams.get('category') || '未分类';
     const tags = String(u.searchParams.get('tags') || '').split(/[,，\s]+/).filter(Boolean);
     const title = u.searchParams.get('title') || '';
+    const scope = u.searchParams.get('scope') || 'public';
+    const industry = u.searchParams.get('industry') || '';
     const chunks = []; let total = 0; let aborted = false;
     req.on('data', d => {
       if (aborted) return;
@@ -683,7 +714,7 @@ http.createServer((req, res) => {
       (async () => {
         try {
           if (!chunks.length) return sendJSON(res, 400, { error: 'empty body' });
-          const rec = await kb.addDocument(decodeURIComponent(name), Buffer.concat(chunks), { category, tags, title });
+          const rec = await kb.addDocument(decodeURIComponent(name), Buffer.concat(chunks), { category, tags, title, scope, industry });
           return sendJSON(res, 200, { ok: true, doc: rec });
         } catch (e) { return sendJSON(res, 500, { error: String(e.message) }); }
       })();

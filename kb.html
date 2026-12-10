@@ -76,6 +76,22 @@ input:focus, select:focus { border-color:var(--primary-2); box-shadow:0 0 0 3px 
 .empty { text-align:center; color:var(--text-light); font-size:13px; padding:22px 0; }
 #status { font-size:12.5px; color:var(--text-light); min-height:20px; margin-top:8px; }
 #status.ok { color:var(--green); } #status.err { color:var(--accent); }
+/* ===== 知识库层级页签 ===== */
+.scope-tabs { display:flex; gap:0; background:var(--card); border:1px solid var(--border);
+  border-radius:12px; padding:5px; box-shadow:var(--shadow); margin-bottom:14px; }
+.scope-tab { flex:1; border:0; background:transparent; border-radius:9px; padding:10px 12px; cursor:pointer;
+  font-family:inherit; font-size:13.5px; color:var(--text-light); transition:all .15s; text-align:center; }
+.scope-tab:hover { background:#f2f6fc; color:var(--primary-2); }
+.scope-tab.on { background:var(--primary); color:#fff; box-shadow:0 2px 6px rgba(26,60,110,.25); }
+.scope-tab .ic { font-size:15px; margin-right:5px; }
+.scope-tab .n { font-size:11.5px; opacity:.75; margin-left:5px; font-variant-numeric:tabular-nums; }
+.scope-tab.on .n { opacity:.9; }
+.scope-desc { font-size:12px; color:var(--text-light); margin:-8px 0 14px; padding-left:2px; }
+.badge-scope { display:inline-block; border-radius:4px; padding:1px 7px; font-size:11px; margin-right:5px; }
+.badge-scope.personal { background:#e7f3ff; color:#1d63b8; }
+.badge-scope.public { background:#e9f7ef; color:#0e9f6e; }
+.badge-scope.industry { background:#fdf1dc; color:#c27803; }
+.stat-grid.compact { grid-template-columns:repeat(4,1fr); margin-bottom:12px; }
 </style>
 </head>
 <body>
@@ -92,8 +108,15 @@ input:focus, select:focus { border-color:var(--primary-2); box-shadow:0 0 0 3px 
 </header>
 
 <div class="wrap">
-  <div class="stat-grid">
-    <div class="stat"><div class="num" id="sDocs">0</div><div class="lbl">文档总数</div></div>
+  <div class="scope-tabs" id="scopeTabs">
+    <button class="scope-tab" data-scope="personal"><span class="ic">👤</span>个人知识库<span class="n" id="nPersonal">0</span></button>
+    <button class="scope-tab on" data-scope="public"><span class="ic">🏛️</span>公共知识库<span class="n" id="nPublic">0</span></button>
+    <button class="scope-tab" data-scope="industry"><span class="ic">🏭</span>行业知识库<span class="n" id="nIndustry">0</span></button>
+  </div>
+  <div class="scope-desc" id="scopeDesc"></div>
+
+  <div class="stat-grid compact">
+    <div class="stat"><div class="num" id="sDocs">0</div><div class="lbl">当前库文档</div></div>
     <div class="stat"><div class="num" id="sIndexed">0</div><div class="lbl">已建立索引</div></div>
     <div class="stat"><div class="num" id="sChunks">0</div><div class="lbl">知识片段</div></div>
     <div class="stat"><div class="num" id="sChars">0</div><div class="lbl">可检索字数</div></div>
@@ -101,7 +124,7 @@ input:focus, select:focus { border-color:var(--primary-2); box-shadow:0 0 0 3px 
 
   <div class="two">
     <div class="panel">
-      <h3>⬆️ 上传文档入库</h3>
+      <h3>⬆️ 上传文档入库 <span style="font-weight:400;font-size:12px;color:var(--text-light);" id="uploadTarget"></span></h3>
       <div class="dropzone" id="dz">
         <span class="big">📄</span>
         <span id="dzTxt">拖拽文件到此处，或点击选择（txt / md / csv / json / log / xml / xlsx / xls / doc / docx / pdf，≤20MB）</span>
@@ -109,6 +132,16 @@ input:focus, select:focus { border-color:var(--primary-2); box-shadow:0 0 0 3px 
       </div>
       <div class="row">
         <div class="f"><label>标题（可选，留空用文件名）</label><input type="text" id="fTitle" placeholder="如：招标投标法实施条例"></div>
+      </div>
+      <div class="row">
+        <div class="f"><label>所属库（跟随上方页签）</label>
+          <select id="fScope">
+            <option value="personal">个人知识库</option><option value="public" selected>公共知识库</option><option value="industry">行业知识库</option>
+          </select>
+        </div>
+        <div class="f" id="industryWrap" style="display:none;"><label>所属行业</label>
+          <select id="fIndustry"><option value="general">通用</option><option value="finance">金融审计</option><option value="enterprise">企业审计</option><option value="social">社保审计</option></select>
+        </div>
       </div>
       <div class="row">
         <div class="f"><label>分类</label>
@@ -123,9 +156,15 @@ input:focus, select:focus { border-color:var(--primary-2); box-shadow:0 0 0 3px 
     </div>
 
     <div class="panel">
-      <h3>🔍 检索测试</h3>
+      <h3>🔍 检索测试 <span style="font-weight:400;font-size:12px;color:var(--text-light);" id="searchScopeTip"></span></h3>
       <div class="row" style="margin-top:0;">
         <div class="f"><input type="search" id="q" placeholder="输入问题，如：拆单规避招标如何定性"></div>
+        <select id="qScope" style="width:auto;flex:0 0 128px;">
+          <option value="all">全部三层</option>
+          <option value="personal">仅个人库</option>
+          <option value="public">仅公共库</option>
+          <option value="industry">仅行业库</option>
+        </select>
         <button class="btn primary" id="qBtn" style="height:36px;">检索</button>
       </div>
       <div id="hits" style="margin-top:12px;"><div class="empty">输入关键词查看命中片段（这就是对话时会注入模型的内容）</div></div>
@@ -137,6 +176,15 @@ input:focus, select:focus { border-color:var(--primary-2); box-shadow:0 0 0 3px 
     <div class="chips" id="cats"></div>
     <div class="row" style="margin-top:0;margin-bottom:10px;">
       <div class="f"><input type="search" id="fq" placeholder="按文件名 / 标题 / 标签筛选"></div>
+      <div class="f" id="viewIndustryWrap" style="display:none;flex:0 0 150px;">
+        <select id="viewIndustry">
+          <option value="">行业：全部</option>
+          <option value="general">行业：通用</option>
+          <option value="finance">行业：金融审计</option>
+          <option value="enterprise">行业：企业审计</option>
+          <option value="social">行业：社保审计</option>
+        </select>
+      </div>
       <button class="btn" id="reload">↺ 刷新</button>
     </div>
     <div id="docs"><div class="empty">加载中…</div></div>
@@ -155,19 +203,56 @@ function currentPlatform() {
 }
 
 let ALL = [], ACTIVE_CAT = '全部';
+let LOAD_SEQ = 0;
+let ACTIVE_SCOPE = 'public';
+let INDUSTRY = 'general';
+let VIEW_INDUSTRY = '';
+const SCOPE_TEXT = {
+  personal: { label: '个人知识库', desc: '仅你自己可见：个人笔记、临时材料、草稿、未公开的思路。对话时会与你绑定的 Tier 一起参与召回。' },
+  public: { label: '公共知识库', desc: '单位共享：法律法规、制度办法、审计方案、报告模板等全体可用的权威资料。' },
+  industry: { label: '行业知识库', desc: '按行业分库：金融 / 企业 / 社保 等垂直领域的法规、模型与案例，仅在本行业平台下参与召回。' },
+};
+function industryName(id) {
+  return ({ general: '通用', finance: '金融审计', enterprise: '企业审计', social: '社保审计' })[id] || id;
+}
 
 function setStatus(msg, cls) { const s = $('status'); s.textContent = msg; s.className = cls || ''; }
 
+function syncScopeUI() {
+  const t = SCOPE_TEXT[ACTIVE_SCOPE] || SCOPE_TEXT.public;
+  $('scopeDesc').textContent = t.desc;
+  $('fScope').value = ACTIVE_SCOPE;
+  $('uploadTarget').textContent = '→ ' + t.label + (ACTIVE_SCOPE === 'industry' ? '（' + industryName(INDUSTRY) + '）' : '');
+  $('industryWrap').style.display = ACTIVE_SCOPE === 'industry' ? '' : 'none';
+  $('viewIndustryWrap').style.display = ACTIVE_SCOPE === 'industry' ? '' : 'none';
+  $('searchScopeTip').textContent = '（默认为三层联合检索）';
+  document.querySelectorAll('.scope-tab').forEach(b => b.classList.toggle('on', b.dataset.scope === ACTIVE_SCOPE));
+}
+
+document.querySelectorAll('.scope-tab').forEach(b => b.onclick = () => {
+  ACTIVE_SCOPE = b.dataset.scope;
+  ACTIVE_CAT = '全部';
+  syncScopeUI();
+  loadDocs();
+});
+
 async function loadDocs() {
+  const mySeq = ++LOAD_SEQ;
   try {
-  const r = await fetch('/api/kb?platform=' + encodeURIComponent(currentPlatform()));
+    const qs = new URLSearchParams({ platform: currentPlatform(), scope: ACTIVE_SCOPE, industry: ACTIVE_SCOPE === 'industry' ? VIEW_INDUSTRY : '' });
+    const r = await fetch('/api/kb?' + qs.toString());
     const d = await r.json();
+    if (mySeq !== LOAD_SEQ) return; /* 丢弃过期响应，避免快速切换页签时串台 */
     if (!r.ok || !d.ok) throw new Error(d.error || ('HTTP ' + r.status));
     ALL = d.docs || [];
     $('sDocs').textContent = d.stats.docs;
     $('sIndexed').textContent = d.stats.indexed;
     $('sChunks').textContent = d.stats.chunks;
     $('sChars').textContent = d.stats.chars > 9999 ? (d.stats.chars/1000).toFixed(1)+'k' : d.stats.chars;
+    const bs = d.byScope || {};
+    $('nPersonal').textContent = (bs.personal && bs.personal.docs) || 0;
+    $('nPublic').textContent = (bs.public && bs.public.docs) || 0;
+    $('nIndustry').textContent = (bs.industry && bs.industry.docs) || 0;
     renderCats(); renderDocs();
   } catch (e) {
     $('docs').innerHTML = '<div class="empty">读取失败：' + esc(e.message) + '</div>';
@@ -198,7 +283,8 @@ function renderDocs() {
       '<div class="ico">' + ({'.txt':'📃','.md':'📘','.csv':'📊','.json':'🧾','.log':'📋','.xml':'🗂'}[d.ext] || '📄') + '</div>' +
       '<div class="bd">' +
         '<div class="nm" title="' + esc(d.name) + '">' + esc(d.title || d.name) + '</div>' +
-        '<div class="meta">' + esc(d.category||'未分类') + ' · ' + fmtSize(d.size) + ' · ' + (d.chars||0) + ' 字 · '
+        '<div class="meta"><span class="badge-scope ' + (d.scope||'public') + '">' + (SCOPE_TEXT[d.scope]||SCOPE_TEXT.public).label.replace('知识库','') + (d.scope === 'industry' && d.industry ? '·'+industryName(d.industry) : '') + '</span>'
+          + esc(d.category||'未分类') + ' · ' + fmtSize(d.size) + ' · ' + (d.chars||0) + ' 字 · '
           + (d.chunkCount||0) + ' 片段 · ' + fmtTime(d.at) + '</div>' +
         '<div class="tags"><span class="tag ' + st[1] + '">' + st[0] + '</span>' +
           (d.tags||[]).map(t => '<span class="tag">' + esc(t) + '</span>').join('') +
@@ -219,13 +305,16 @@ function renderDocs() {
 async function uploadFiles(files) {
   if (!files || !files.length) return;
   const cat = $('fCat').value, tags = $('fTags').value.trim(), title = $('fTitle').value.trim();
+  const scope = $('fScope').value || ACTIVE_SCOPE;
+  const industry = scope === 'industry' ? ($('fIndustry').value || INDUSTRY) : '';
   for (const f of files) {
     if (f.size > 20*1048576) { setStatus(f.name + ' 超过 20MB，跳过', 'err'); continue; }
     setStatus('上传中：' + f.name + ' …');
     $('dz').className = 'dropzone';
     try {
       const buf = await f.arrayBuffer();
-      const qs = new URLSearchParams({ name: f.name, category: cat, tags, title });
+      const qs = new URLSearchParams({ name: f.name, category: cat, tags, title, scope });
+      if (industry) qs.set('industry', industry);
       const r = await fetch('/api/kb/upload?' + qs.toString(),
         { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: buf });
       const d = await r.json().catch(() => ({}));
@@ -256,7 +345,8 @@ async function doSearch() {
   if (!q) return;
   $('hits').innerHTML = '<div class="empty">检索中…</div>';
   try {
-    const r = await fetch('/api/kb/search?q=' + encodeURIComponent(q) + '&topK=6');
+    const qs = new URLSearchParams({ q, topK: '6', scope: $('qScope').value, industry: $('qScope').value === 'industry' ? VIEW_INDUSTRY : '' });
+    const r = await fetch('/api/kb/search?' + qs.toString());
     const d = await r.json();
     if (!r.ok || !d.ok) throw new Error(d.error || ('HTTP ' + r.status));
     if (!d.hits.length) {
@@ -264,7 +354,8 @@ async function doSearch() {
       return;
     }
     $('hits').innerHTML = d.hits.map(h =>
-      '<div class="hit"><div class="src">📖 ' + esc(h.title) + ' · 片段 ' + (h.chunk+1) + ' · ' + esc(h.category||'') + '</div>' +
+      '<div class="hit"><div class="src">📖 ' + esc(h.title) + ' · 片段 ' + (h.chunk+1) + ' · ' + esc(h.category||'')
+      + ' <span class="badge-scope ' + (h.scope||'public') + '">' + (SCOPE_TEXT[h.scope]||SCOPE_TEXT.public).label.replace('知识库','') + (h.scope === 'industry' && h.industry ? '·'+industryName(h.industry) : '') + '</span></div>' +
       '<div class="txt">' + esc(h.text.slice(0, 260)) + (h.text.length > 260 ? '…' : '') + '</div>' +
       '<div class="sc">相关度 ' + h.score + ' · 命中词 ' + (d.tokens||[]).slice(0,6).join(' / ') + '</div></div>').join('');
   } catch (e) { $('hits').innerHTML = '<div class="empty">检索失败：' + esc(e.message) + '</div>'; }
@@ -273,6 +364,9 @@ $('qBtn').onclick = doSearch;
 $('q').addEventListener('keydown', e => { if (e.key === 'Enter') doSearch(); });
 $('fq').oninput = renderDocs;
 $('reload').onclick = loadDocs;
+$('fIndustry').onchange = e => { INDUSTRY = e.target.value; };
+$('viewIndustry').onchange = e => { VIEW_INDUSTRY = e.target.value; loadDocs(); };
+syncScopeUI();
 loadDocs();
 </script>
 </body>

@@ -206,6 +206,10 @@ div#pfBarWrap { max-width:1240px; margin:0 auto; padding:16px 24px 0; }
 .kb-src b { color:var(--primary-2); font-weight:600; }
 .kb-src ul { margin:3px 0 0 16px; }
 .kb-src li { margin-bottom:1px; }
+.kb-src .bs { display:inline-block; border-radius:3px; padding:0 5px; font-size:10.5px; margin-right:5px; font-weight:600; }
+.kb-src .bs-personal { background:#e7f3ff; color:#1d63b8; }
+.kb-src .bs-public { background:#e9f7ef; color:#0e9f6e; }
+.kb-src .bs-industry { background:#fdf1dc; color:#c27803; }
 
 /* ===== 高度切换按钮 ===== */
 .h-toggle {
@@ -428,6 +432,7 @@ async function probeLLM() {
 }
 
 /* ===== 知识库引用 ===== */
+const KB_SCOPE_LABEL = { personal: '个人库', public: '公共库', industry: '行业库' };
 function kbFooter(kbHits) {
   if (!Array.isArray(kbHits) || !kbHits.length) return '';
   const seen = new Set(), items = [];
@@ -435,7 +440,9 @@ function kbFooter(kbHits) {
     const key = h.docId + '#' + h.chunk;
     if (seen.has(key)) continue;
     seen.add(key);
-    items.push('<li>《' + esc(h.title || h.name) + '》片段 ' + (h.chunk + 1) + '</li>');
+    const sc = KB_SCOPE_LABEL[h.scope] || '公共库';
+    const ind = h.scope === 'industry' && h.industry ? '·' + h.industry : '';
+    items.push('<li><span class="bs bs-' + (h.scope||'public') + '">' + sc + esc(ind) + '</span>《' + esc(h.title || h.name) + '》片段 ' + (h.chunk + 1) + '</li>');
   }
   return '<div class="kb-src"><b>📖 知识库引用</b><ul>' + items.join('') + '</ul></div>';
 }
@@ -520,6 +527,8 @@ async function send() {
       body: JSON.stringify({
         messages: msgs,
         platform: window.AuditPlatform ? window.AuditPlatform.id : 'general',
+        industry: window.AuditPlatform ? window.AuditPlatform.id : 'general',
+        kbScopes: ['personal', 'public', 'industry'],
         scenarioId: ACTIVE_SCN || null,
         tool: tool ? { name: tool.name, description: tool.description || '', reply: tool.reply || '' } : null
       })

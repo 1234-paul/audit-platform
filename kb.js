@@ -89,10 +89,40 @@ const WORD_EXT = new Set(['.doc', '.docx']);
 const PDF_EXT = new Set(['.pdf']);
 const BINARY_EXT = new Set(['.png', '.jpg', '.jpeg', '.bmp', '.gif', '.tif', '.tiff', '.zip', '.rar', '.7z', '.ofd']);
 
+/* ---------------- 知识库层级（个人 / 公共 / 行业） ---------------- */
+const SCOPES = ['personal', 'public', 'industry'];
+const SCOPE_LABEL = { personal: '个人', public: '公共', industry: '行业' };
+function normScope(s) { return SCOPES.includes(s) ? s : 'public'; }
+/* 检索范围：个人 + 公共 + 当前行业 */
+function scopeFilter(opt) {
+  const want = Array.isArray(opt.scopes) && opt.scopes.length ? new Set(opt.scopes.map(normScope)) : null;
+  const industry = opt.industry || null;
+  if (!want && !industry) return null;
+  return doc => {
+    const sc = normScope(doc.scope);
+    if (sc === 'industry') {
+      if (industry) return doc.industry === industry;
+      return want ? want.has('industry') : true;
+    }
+    return want ? want.has(sc) : true;
+  };
+}
+
 /* ---------------- 索引 ---------------- */
 function loadIndex() {
-  try { return JSON.parse(fs.readFileSync(INDEX_FILE, 'utf8')); }
-  catch (e) { return { docs: [], chunks: {} }; }
+  let idx;
+  try { idx = JSON.parse(fs.readFileSync(INDEX_FILE, 'utf8')); }
+  catch (e) { return { docs: [], chunks: {}, version: 2 }; }
+  if (!Array.isArray(idx.docs)) idx.docs = [];
+  if (!idx.chunks) idx.chunks = {};
+  /* 旧数据迁移：无 scope 的历史文档归入「公共」，保持原有可见性不变 */
+  let dirty = false;
+  for (const d of idx.docs) {
+    if (!d.scope) { d.scope = 'public'; dirty = true; }
+    if (d.scope === 'industry' && !d.industry) { d.industry = 'general'; dirty = true; }
+  }
+  if (dirty) { try { saveIndex(idx); } catch (e) { /* ignore */ } }
+  return idx;
 }
 function saveIndex(idx) { fs.writeFileSync(INDEX_FILE, JSON.stringify(idx), 'utf8'); }
 
@@ -181,10 +211,12 @@ async function addDocument(name, buf, opts = {}) {
     title: opts.title || path.basename(safe, ext),
     tags: (opts.tags || []).filter(Boolean),
     category: opts.category || '未分类',
+    scope: normScope(opts.scope),
     chars: text.length,
     chunkCount: chunks.length,
     at: Date.now(),
   };
+  if (record.scope === 'industry') record.industry = opts.industry || 'general';
   if (pages) record.pages = pages;
   idx.docs.push(record);
 
@@ -241,6 +273,7 @@ function updateDocumentText(id, text, opts = {}) {
 function search(query, opt = {}) {
   const topK = Math.min(Math.max(opt.topK || 5, 1), 12);
   const docFilter = opt.docIds && opt.docIds.length ? new Set(opt.docIds) : null;
+  const scopeOk = scopeFilter(opt);
   const idx = loadIndex();
   const qTokens = tokenize(query);
   if (!qTokens.length || !idx.docs.length) return { hits: [], tokens: qTokens };
@@ -252,6 +285,7 @@ function search(query, opt = {}) {
   const allChunks = [];
   for (const doc of idx.docs) {
     if (docFilter && !docFilter.has(doc.id)) continue;
+    if (scopeOk && !scopeOk(doc)) continue;
     const seen = new Set();
     for (const ch of (idx.chunks[doc.id] || [])) {
       allChunks.push({ doc, ch });
@@ -275,6 +309,7 @@ function search(query, opt = {}) {
     if (!score) continue;
     score *= 1 + 0.5 * (matched / qSet.size);
     hits.push({ docId: doc.id, docName: doc.name, title: doc.title, category: doc.category, tags: doc.tags,
+      scope: normScope(doc.scope), industry: doc.industry || null,
       chunk: ch.i, text: ch.text, score: +score.toFixed(3), matched });
   }
   hits.sort((a, b) => b.score - a.score || b.matched - a.matched);
@@ -295,19 +330,34 @@ function buildContext(query, opt = {}) {
     used.push({
       docId: h.docId, title: h.title, name: h.docName, docName: h.docName,
       chunk: h.chunk, score: h.score, category: h.category, tags: h.tags,
+      scope: h.scope, industry: h.industry,
     });
   }
   return { text: out, hits: used, tokens: res.tokens };
 }
 
-function stats() {
+function stats(opt = {}) {
   const idx = loadIndex();
+  const scopeOk = scopeFilter(opt);
+  const docs = scopeOk ? idx.docs.filter(scopeOk) : idx.docs;
+  const ids = new Set(docs.map(d => d.id));
   return {
-    docs: idx.docs.length,
-    indexed: idx.docs.filter(d => d.state === 'ok').length,
-    chunks: Object.values(idx.chunks).reduce((n, a) => n + a.length, 0),
-    chars: idx.docs.reduce((n, d) => n + (d.chars || 0), 0),
-    categories: [...new Set(idx.docs.map(d => d.category))],
+    docs: docs.length,
+    indexed: docs.filter(d => d.state === 'ok').length,
+    chunks: Object.entries(idx.chunks).reduce((n, [id, a]) => n + (ids.has(id) ? a.length : 0), 0),
+    chars: docs.reduce((n, d) => n + (d.chars || 0), 0),
+    categories: [...new Set(docs.map(d => d.category))],
+    scopes: docs.reduce((m, d) => { const s = normScope(d.scope); m[s] = (m[s] || 0) + 1; return m; }, {}),
+  };
+}
+
+/* 按层级分别统计（个人 / 公共 / 行业），供页面顶部展示 */
+function statsByScope(opt = {}) {
+  return {
+    personal: stats({ ...opt, scopes: ['personal'] }),
+    public: stats({ ...opt, scopes: ['public'] }),
+    industry: stats({ ...opt, scopes: ['industry'] }),
+    total: stats({ ...opt, scopes: null }),
   };
 }
 
@@ -332,9 +382,10 @@ function indexWikiPage(page) {
 
   let doc = idx.docs.find(d => d.id === id);
   if (!doc) {
-    doc = { id, name: (page.title || page.slug) + '.md', ext: '.md', size: text.length, kind: 'wiki' };
+    doc = { id, name: (page.title || page.slug) + '.md', ext: '.md', size: text.length, kind: 'wiki', scope: 'public' };
     idx.docs.push(doc);
   }
+  if (!doc.scope) doc.scope = 'public';
   doc.name = (page.title || page.slug) + '.md';
   doc.title = page.title || page.slug;
   doc.category = page.category || '未分类';
@@ -366,4 +417,4 @@ function unindexWikiPage(slug) {
   if (idx.docs.length !== before) saveIndex(idx);
 }
 
-module.exports = { addDocument, updateDocumentText, indexWikiPage, unindexWikiPage, deleteDocument, search, buildContext, stats, loadIndex, extractText, KB_DIR, DOC_DIR, chunkText, tokenize };
+module.exports = { addDocument, updateDocumentText, indexWikiPage, unindexWikiPage, deleteDocument, search, buildContext, stats, statsByScope, loadIndex, extractText, KB_DIR, DOC_DIR, chunkText, tokenize, SCOPES, SCOPE_LABEL, normScope, scopeFilter };

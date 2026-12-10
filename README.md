@@ -19,13 +19,24 @@ node server.js        # 然后打开 http://127.0.0.1:8777/
 - `kb.js` — 知识库引擎（多格式文本提取 → 切片 → 倒排索引 → TF-IDF 检索）
 - `server.js` — 静态服务 + API
 
-## 知识库（本地 RAG，无需外部向量服务）
+## 知识库（三层：个人 / 公共 / 行业，本地 RAG，无需外部向量服务）
+
+文档带 `scope` 字段：
+
+| scope | 名称 | 用途 | 召回规则 |
+|---|---|---|---|
+| `personal` | 个人知识库 | 个人笔记、草稿、临时材料 | 始终参与对话召回 |
+| `public` | 公共知识库 | 法规制度、审计方案、报告模板等共享资料 | 始终参与对话召回 |
+| `industry` | 行业知识库 | 金融/企业/社保等垂直领域知识，带 `industry` 标记 | 仅当当前平台/指定行业匹配时参与 |
+
+默认对话检索范围 = 个人 + 公共 + 当前行业；通用平台无行业上下文时不召回行业库，避免跨行业串场。
+旧索引自动迁移：无 `scope` 的历史文档归入 `public`。
 
 | 接口 | 说明 |
 |---|---|
-| `GET /api/kb` | 文档列表 + 统计 |
-| `GET /api/kb/search?q=&topK=` | 关键词/句子检索，返回命中片段与相关度 |
-| `POST /api/kb/upload?name=&category=&tags=&title=` | 上传入库（raw body，≤20MB） |
+| `GET /api/kb?scope=&industry=&platform=` | 文档列表 + 统计；`scope` 取 `personal/public/industry/all`，同时返回 `byScope` 三层计数 |
+| `GET /api/kb/search?q=&topK=&scope=&industry=` | 关键词/句子检索，默认三层联合；返回命中片段、相关度与所属层级 |
+| `POST /api/kb/upload?name=&category=&tags=&title=&scope=&industry=` | 上传入库（raw body，≤20MB），`scope` 缺省为 `public` |
 | `DELETE /api/kb?id=` | 删除文档及原文件 |
 
 - **支持直接解析入库**：
