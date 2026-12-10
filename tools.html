@@ -78,6 +78,7 @@ body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Mi
 .modal-foot { display:flex; justify-content:flex-end; gap:10px; margin-top:14px; }
 .hint { font-size:11.5px; color:var(--text-light); }
 </style>
+<link rel="stylesheet" href="/assets/design.css">
 </head>
 <body>
 <header class="header">
@@ -201,5 +202,6 @@ $("q").oninput = render;
 window.onbeforeunload = e => { if (dirty) e.preventDefault(); };
 load().catch(e => setStatus("❌ 读取失败：" + e.message + "（需通过 http://127.0.0.1:8777/tools.html 访问）", "err"));
 </script>
+<script src="/assets/nav.js"></script>
 </body>
 </html>

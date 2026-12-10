@@ -93,6 +93,7 @@ input:focus, select:focus { border-color:var(--primary-2); box-shadow:0 0 0 3px 
 .badge-scope.industry { background:#fdf1dc; color:#c27803; }
 .stat-grid.compact { grid-template-columns:repeat(4,1fr); margin-bottom:12px; }
 </style>
+<link rel="stylesheet" href="/assets/design.css">
 </head>
 <body>
 <header class="header">
@@ -369,5 +370,6 @@ $('viewIndustry').onchange = e => { VIEW_INDUSTRY = e.target.value; loadDocs(); 
 syncScopeUI();
 loadDocs();
 </script>
+<script src="/assets/nav.js"></script>
 </body>
 </html>

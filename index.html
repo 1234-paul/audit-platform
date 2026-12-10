@@ -45,7 +45,7 @@ body {
 }
 
 /* ===== 平台切换栏 ===== */
-div#pfBarWrap { max-width:1240px; margin:0 auto; padding:16px 24px 0; }
+div#pfBarWrap { max-width:1320px; margin:0 auto; padding:18px 24px 0; }
 .pf-bar { display:flex; gap:10px; flex-wrap:wrap; }
 .pf-btn {
   display:flex; align-items:center; gap:8px; background:#fff; border:1px solid var(--border);
@@ -61,7 +61,7 @@ div#pfBarWrap { max-width:1240px; margin:0 auto; padding:16px 24px 0; }
 /* ===== 布局 ===== */
 .layout {
   display:grid; grid-template-columns:280px 1fr; gap:16px;
-  max-width:1240px; margin:0 auto; padding:16px 24px 40px; align-items:start;
+  max-width:1320px; margin:0 auto; padding:16px 24px 40px; align-items:start;
 }
 @media(max-width:900px){ .layout{grid-template-columns:1fr} }
 
@@ -211,13 +211,24 @@ div#pfBarWrap { max-width:1240px; margin:0 auto; padding:16px 24px 0; }
 .kb-src .bs-public { background:#e9f7ef; color:#0e9f6e; }
 .kb-src .bs-industry { background:#fdf1dc; color:#c27803; }
 
-/* ===== 高度切换按钮 ===== */
-.h-toggle {
+/* ===== 高度切换按钮 ===== */.h-toggle {
   border:1px solid var(--border); background:#fff; color:var(--text-light); cursor:pointer;
   border-radius:6px; padding:2px 8px; font-size:11.5px; font-family:inherit; transition:all .15s;
 }
 .h-toggle:hover { border-color:var(--primary-2); color:var(--primary-2); }
+
+/* ===== 侧栏页脚链接 ===== */
+.side-links { display:flex; gap:14px; margin-top:12px; flex-wrap:wrap; font-size:12px; }
+.side-links a {
+  display:inline-flex; align-items:center; gap:5px;
+  color:var(--primary-2); text-decoration:none;
+  padding:4px 8px; margin-left:-4px; border-radius:6px;
+  transition:background .15s, color .15s;
+}
+.side-links a:hover { background:var(--primary-50); color:var(--primary); }
+.side-links .mi { font-size:13px; opacity:.8; }
 </style>
+<link rel="stylesheet" href="/assets/design.css">
 </head>
 <body>
 
@@ -262,21 +273,8 @@ div#pfBarWrap { max-width:1240px; margin:0 auto; padding:16px 24px 0; }
       <div class="agent-tools" id="agentTools">
         <button class="agent-tool-btn" disabled>工具加载中…</button>
       </div>
-      <div style="display:flex;gap:14px;margin-top:12px;flex-wrap:wrap;font-size:12px;">
-        <a href="/tools.html" style="display:inline-flex;align-items:center;gap:5px;color:var(--primary-2);text-decoration:none;">
-          <svg class="mi"><use href="#i-tools"/></svg>管理工具库</a>
-        <a href="/kb.html" style="display:inline-flex;align-items:center;gap:5px;color:var(--primary-2);text-decoration:none;">
-          <svg class="mi"><use href="#i-book"/></svg>知识库</a>
-        <a href="/wiki.html" style="display:inline-flex;align-items:center;gap:5px;color:var(--primary-2);text-decoration:none;">
-          <svg class="mi"><use href="#i-book"/></svg>Wiki</a>
-      </div>
-      <div style="display:flex;gap:14px;margin-top:8px;flex-wrap:wrap;font-size:12px;">
-        <a href="/graph.html" style="display:inline-flex;align-items:center;gap:5px;color:var(--primary-2);text-decoration:none;">
-          <svg class="mi"><use href="#i-graph"/></svg>图谱</a>
-        <a href="/workflow.html" style="display:inline-flex;align-items:center;gap:5px;color:var(--primary-2);text-decoration:none;">
-          <svg class="mi"><use href="#i-flow"/></svg>编排</a>
-        <a href="/architecture.html" style="display:inline-flex;align-items:center;gap:5px;color:var(--primary-2);text-decoration:none;">
-          <svg class="mi"><use href="#i-layers"/></svg>架构</a>
+      <div class="side-links">
+        <a href="/tools.html"><svg class="mi"><use href="#i-tools"/></svg>管理工具库</a>
       </div>
     </div>
 
@@ -594,5 +592,6 @@ loadRegistry().then(() => {
     + '- 有疑问直接提问，我会结合知识库作答');
 });
 </script>
+<script src="/assets/nav.js"></script>
 </body>
 </html>
