@@ -110,7 +110,7 @@ function sendJSON(res, code, obj) {
 }
 
 // ---- LLM 接入：Anthropic 兼容网关（与 Claude Code 同一通道，密钥只从环境变量读取）----
-const LLM_BASE = process.env.AUDIT_LLM_BASE_URL || 'https://token-plan.cn-beijing.maas.aliyuncs.com/apps/anthropic';
+const LLM_BASE = process.env.AUDIT_LLM_BASE_URL || '';
 const LLM_KEY  = process.env.DASHSCOPE_TOKEN_PLAN_KEY || process.env.ANTHROPIC_AUTH_TOKEN || '';
 const LLM_MODELS = { fast: 'qwen3.8-flash', max: 'qwen3.8-max' };
 const SYSTEM_PROMPT = '你是「审计智能平台」的审计智能助手，服务政府/企业审计人员。用用户的语言（默认中文）回答，' +
